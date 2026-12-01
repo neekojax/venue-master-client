@@ -14,7 +14,7 @@ import { ROUTE_PATHS } from "@/constants/common";
 import useAuthRedirect from "@/hooks/useAuthRedirect";
 import { useSettingsStore } from "@/stores";
 import { useSelector } from "@/stores/selectors";
-import { getAbnormalStatsDate } from "@/utils";
+import { getCurrentBusinessDate } from "@/utils";
 
 import { t } from "@/locales";
 
@@ -44,7 +44,7 @@ export default function MinerAnomalyHistoryPage() {
 
   const siteName = searchParams.get("siteName")?.trim() ?? "";
   const siteCode = searchParams.get("siteCode")?.trim() ?? "";
-  const defaultEndDate = getAbnormalStatsDate().format(DATE_FORMAT);
+  const defaultEndDate = getCurrentBusinessDate().format(DATE_FORMAT);
   const defaultStartDate = dayjs(defaultEndDate).subtract(29, "day").format(DATE_FORMAT);
   const startDate = validDate(searchParams.get("startDate"), defaultStartDate);
   const endDate = validDate(searchParams.get("endDate"), defaultEndDate);
@@ -202,7 +202,7 @@ export default function MinerAnomalyHistoryPage() {
               {t("返回矿机监控")}
             </Button>
             <div className="min-w-0">
-              <h1 className="m-0 truncate text-xl font-semibold text-gray-900">{t("异常矿工历史")}</h1>
+              <h1 className="m-0 truncate text-xl font-semibold text-gray-900">{t("历史异常矿工")}</h1>
               <div className="mt-1 truncate text-sm text-gray-500">
                 {siteName || siteCode || t("未选择场地")} · {poolType || "-"}
               </div>
@@ -239,7 +239,7 @@ export default function MinerAnomalyHistoryPage() {
               <RangePicker
                 allowClear={false}
                 format={DATE_FORMAT}
-                disabledDate={(current) => current.isAfter(dayjs(), "day")}
+                disabledDate={(current) => current.format(DATE_FORMAT) > defaultEndDate}
               />
             </Form.Item>
             <Form.Item>
@@ -252,11 +252,11 @@ export default function MinerAnomalyHistoryPage() {
                     form.setFieldsValue({
                       dateRange: [dayjs(defaultStartDate), dayjs(defaultEndDate)],
                     });
-                    updateSearchParams({
-                      startDate: defaultStartDate,
-                      endDate: defaultEndDate,
-                      page: "1",
-                    });
+                    const next = new URLSearchParams(searchParams);
+                    next.delete("startDate");
+                    next.delete("endDate");
+                    next.set("page", "1");
+                    setSearchParams(next);
                   }}
                 >
                   {t("重置")}

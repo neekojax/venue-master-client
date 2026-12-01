@@ -53,7 +53,7 @@ export const miningRoute: RouteObject = {
         Component: (await import("@/pages/farm-monitor/miner-anomaly-history")).default,
       }),
       HydrateFallback: ProgressBar,
-      handle: { title: t("异常矿工历史"), crumb: () => t("异常矿工历史") },
+      handle: { title: t("历史异常矿工"), crumb: () => t("历史异常矿工") },
     },
     {
       path: ROUTE_PATHS.farmDailyMacStats,

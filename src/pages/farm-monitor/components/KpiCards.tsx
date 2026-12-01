@@ -64,7 +64,7 @@ const CARDS: Array<{
   },
   {
     key: "otherImpactEvents",
-    label: t("昨日异常矿工"),
+    label: t("历史异常矿工"),
     icon: DisconnectOutlined,
     color: "#8c8c8c",
     bg: "#fafafa",

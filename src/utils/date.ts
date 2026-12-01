@@ -90,13 +90,18 @@ export function getBuildTime() {
   return buildTime;
 }
 
+/** 当前业务日从北京时间 08:00 开始。 */
+export function getCurrentBusinessDate(now: dayjs.ConfigType = dayjs()) {
+  const beijingNow = dayjs(now).tz(SHANGHAI_TIMEZONE);
+  return beijingNow.hour() < 8 ? beijingNow.subtract(1, "day") : beijingNow;
+}
+
 /**
  * 异常设备数统计日:
  * 北京时间 08:00 之前取前天，08:00 及之后取昨天。
  */
 export function getAbnormalStatsDate(now: dayjs.ConfigType = dayjs()) {
-  const beijingNow = dayjs(now).tz(SHANGHAI_TIMEZONE);
-  return beijingNow.hour() < 8 ? beijingNow.subtract(2, "day") : beijingNow.subtract(1, "day");
+  return getCurrentBusinessDate(now).subtract(1, "day");
 }
 
 /** 昨日异常数据每日北京时间 09:00 起开始拉取。 */
