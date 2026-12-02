@@ -30,8 +30,11 @@ import RoutesTab from "./routes-tab";
 
 import "./index.css";
 
+import MySubmissions, { useSubmissionReceipt } from "@/pages/reviews/my-submissions";
+
 export default function RbacCenterPage() {
   const [searchParams] = useSearchParams();
+  const showReceipt = useSubmissionReceipt();
   const [messageApi, contextHolder] = message.useMessage();
   const [loading, setLoading] = useState(true);
   const [canRead, setCanRead] = useState(false);
@@ -74,9 +77,16 @@ export default function RbacCenterPage() {
     void initialize();
   }, [initialize]);
 
-  const publishSuccess = useCallback(() => {
-    messageApi.success("权限配置已保存，最多约 30 秒生效");
-  }, [messageApi]);
+  const publishSuccess = useCallback(
+    (_version?: number, reviewId?: number) => {
+      if (reviewId) {
+        showReceipt(reviewId);
+        return;
+      }
+      messageApi.success("权限配置已保存，最多约 30 秒生效");
+    },
+    [messageApi, showReceipt],
+  );
 
   const contextValue = useMemo(
     () => ({
@@ -192,6 +202,9 @@ export default function RbacCenterPage() {
           />
         )}
         <Card className="authz-main-card">
+          {canManage && activeKey === "roles" && (
+            <MySubmissions module="role-access" organization="PLATFORM" />
+          )}
           <Tabs
             activeKey={activeKey}
             items={items}

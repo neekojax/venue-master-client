@@ -59,7 +59,6 @@ import { groupRoutes, parentRoutePaths, routeDepth } from "./route-catalog";
 
 const roleIcons: Record<string, ReactNode> = {
   "system-super-admin": <CrownOutlined />,
-  "rbac-admin": <SafetyCertificateOutlined />,
   "organization-admin": <ApartmentOutlined />,
   "organization-readonly": <EyeOutlined />,
   "organization-ops": <ToolOutlined />,
@@ -327,7 +326,7 @@ export default function RolesTab() {
             description: values.description || "",
           });
       setModalOpen(false);
-      publishSuccess(result.policy_version);
+      publishSuccess(result.policy_version, result.review_id);
       await Promise.all([load(), refreshMetadata()]);
     } catch (error: any) {
       if (error?.errorFields) return;
@@ -455,15 +454,8 @@ export default function RolesTab() {
       messageApi.warning("system:all 是系统保留权限，不能下放");
       return;
     }
-    if (
-      accessRole.id === "rbac-admin" &&
-      (!checkedKeys.includes("authz:read") || !checkedKeys.includes("authz:manage"))
-    ) {
-      messageApi.warning("rbac-admin 必须保留 authz:read 和 authz:manage");
-      return;
-    }
-    if (accessRole.id !== "rbac-admin" && checkedKeys.includes("authz:manage")) {
-      messageApi.warning("authz:manage 只能配置给 rbac-admin");
+    if (checkedKeys.includes("authz:manage")) {
+      messageApi.warning("权限管理仅限系统超级管理员");
       return;
     }
     if (missingRoutes.length > 0) {
@@ -488,7 +480,7 @@ export default function RolesTab() {
               )
               .map((route) => route.id),
           });
-          publishSuccess(result.policy_version);
+          publishSuccess(result.policy_version, result.review_id);
           try {
             await Promise.all([loadAccess(accessRole.id), load(), refreshMetadata()]);
           } catch (error: any) {
@@ -554,7 +546,7 @@ export default function RolesTab() {
               onConfirm={async () => {
                 try {
                   const result = await deleteRoleTemplate(row.id);
-                  publishSuccess(result.policy_version);
+                  publishSuccess(result.policy_version, result.review_id);
                   await Promise.all([load(), refreshMetadata()]);
                 } catch (error: any) {
                   messageApi.error(error.message || "禁用角色失败");
@@ -1019,13 +1011,9 @@ export default function RolesTab() {
                                   </div>
                                   <div className="authz-access-permissions">
                                     {items.map((item) => {
-                                      const reserved = item.permission_key === "system:all";
-                                      const manageLocked =
-                                        item.permission_key === "authz:manage" &&
-                                        accessRole?.id !== "rbac-admin";
-                                      const requiredForAdmin =
-                                        accessRole?.id === "rbac-admin" &&
-                                        ["authz:read", "authz:manage"].includes(item.permission_key);
+                                      const reserved = ["system:all", "authz:manage"].includes(
+                                        item.permission_key,
+                                      );
                                       const expanded = expandedPermissionApis.includes(item.permission_key);
                                       const relatedApis = (apiItems || []).filter((endpoint) =>
                                         item.permission_key === "system:all"
@@ -1044,9 +1032,7 @@ export default function RolesTab() {
                                             disabled={
                                               !canManage ||
                                               accessRole?.id === "system-super-admin" ||
-                                              reserved ||
-                                              manageLocked ||
-                                              requiredForAdmin
+                                              reserved
                                             }
                                             onChange={(event) =>
                                               togglePermission(item.permission_key, event.target.checked)

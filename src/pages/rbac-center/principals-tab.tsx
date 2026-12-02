@@ -46,6 +46,7 @@ import {
   fetchPrincipals,
   type FrontendRequirement,
   type FrontendRoute,
+  setUserEnabled,
   updateAssignment,
   updateUserPassword,
 } from "./api";
@@ -62,7 +63,20 @@ import {
 } from "./permission-catalog";
 import { groupRoutes, parentRoutePaths, routeClickPath, routeDepth } from "./route-catalog";
 
-const wildcardRoles = new Set(["system-super-admin", "organization-readonly", "rbac-admin"]);
+const wildcardRoles = new Set(["system-super-admin", "organization-readonly"]);
+
+const aiRole = "ai-operations-agent";
+const humanRoleIds = new Set([
+  aiRole,
+  "basic-user",
+  "site-operator",
+  "monitor-specialist",
+  "anomaly-specialist",
+  "event-specialist",
+  "business-reviewer",
+  "internal-auditor",
+  "system-super-admin",
+]);
 
 const publicModeLabels: Record<string, string> = {
   protected: "需权限",
@@ -91,6 +105,8 @@ export default function PrincipalsTab() {
   const [messageApi, contextHolder] = message.useMessage();
   const [rows, setRows] = useState<AuthzPrincipal[]>([]);
   const [loading, setLoading] = useState(false);
+  const [changingAccount, setChangingAccount] = useState<string | null>(null);
+  const currentUserId = localStorage.getItem("user_id");
   const [exportingUsers, setExportingUsers] = useState(false);
   const [exportingUserId, setExportingUserId] = useState<string | null>(null);
   const [keyword, setKeyword] = useState("");
@@ -98,6 +114,7 @@ export default function PrincipalsTab() {
   const [domainFilter, setDomainFilter] = useState<string[]>([]);
   const [roleFilter, setRoleFilter] = useState<string[]>([]);
   const [grantOpen, setGrantOpen] = useState(false);
+  const [grantAccounts, setGrantAccounts] = useState<AuthzPrincipal[]>([]);
   const [userOpen, setUserOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [selectedPrincipal, setSelectedPrincipal] = useState<AuthzPrincipal | null>(null);
@@ -143,9 +160,14 @@ export default function PrincipalsTab() {
       const merged = new Map<string, AuthzPrincipal>();
       pages.forEach((page) =>
         (page.list || []).forEach((item) => {
-          if (item.principal_type === "user" && !merged.has(item.principal_id)) {
-            merged.set(item.principal_id, item);
-          }
+          if (item.principal_type !== "user") return;
+          const previous = merged.get(item.principal_id);
+          merged.set(
+            item.principal_id,
+            previous
+              ? { ...previous, assignments: [...(previous.assignments || []), ...(item.assignments || [])] }
+              : item,
+          );
         }),
       );
       const nextRows = [...merged.values()];
@@ -155,7 +177,7 @@ export default function PrincipalsTab() {
           ? nextRows.find(
               (item) =>
                 item.principal_type === current.principal_type && item.principal_id === current.principal_id,
-            ) || current
+            ) || null
           : null,
       );
     } catch (error: any) {
@@ -180,12 +202,38 @@ export default function PrincipalsTab() {
     grantForm.resetFields();
     grantForm.setFieldsValue({
       principal_id: principal?.principal_id,
-      role_template_id: assignment?.role_template_id,
+      role_template_id:
+        assignment?.role_template_id || (principal?.service_principal_id ? aiRole : undefined),
       domain: assignment ? [assignment.domain] : [],
     });
     setGrantOpen(true);
   };
 
+  // 顶部新增入口也按账号映射选择授权主体，不依赖表格当前的搜索或组织筛选。
+  useEffect(() => {
+    if (!grantOpen || selectedPrincipal) return;
+    let cancelled = false;
+    setGrantAccounts([]);
+    fetchPrincipals({ principal_type: "user" })
+      .then(({ list }) => {
+        if (!cancelled) setGrantAccounts(list || []);
+      })
+      .catch(() => {
+        if (!cancelled) messageApi.error("加载可授权账号失败");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [grantOpen, selectedPrincipal, messageApi]);
+
+  const grantAccountId = Form.useWatch("principal_id", grantForm);
+  const grantAccount =
+    selectedPrincipal || grantAccounts.find((item) => item.principal_id === grantAccountId);
+  const isServiceGrant = Boolean(grantAccount?.service_principal_id);
+  const selectableRoles = roles.filter(
+    (role) =>
+      role.status === 1 && (isServiceGrant ? role.id === aiRole : !role.builtin || humanRoleIds.has(role.id)),
+  );
   const selectedRoleId = Form.useWatch("role_template_id", grantForm);
   const selectedDomains: string[] = Form.useWatch("domain", grantForm) || [];
   const availableDomains = domains.filter((item) => {
@@ -197,8 +245,13 @@ export default function PrincipalsTab() {
   const saveGrant = async () => {
     let completed = 0;
     let lastVersion: number | undefined;
+    let reviewId: number | undefined;
     try {
       const values = await grantForm.validateFields();
+      if (!grantAccount || grantAccount.principal_id !== values.principal_id) {
+        messageApi.error("请选择要授权的账号");
+        return;
+      }
       setSaving(true);
       const selectedDomains: string[] = values.domain;
       const primaryDomain =
@@ -216,19 +269,21 @@ export default function PrincipalsTab() {
         });
         completed++;
         lastVersion = result.policy_version;
+        reviewId = result.review_id ?? reviewId;
       }
       for (const selectedDomain of remainingDomains) {
         const result = await createAssignment({
-          principal_type: "user",
-          principal_id: values.principal_id,
+          principal_type: isServiceGrant ? "service" : "user",
+          principal_id: grantAccount.service_principal_id || grantAccount.principal_id,
           role_template_id: values.role_template_id,
           domain: selectedDomain,
         });
         completed++;
         lastVersion = result.policy_version;
+        reviewId = result.review_id ?? reviewId;
       }
       setGrantOpen(false);
-      publishSuccess(lastVersion);
+      publishSuccess(lastVersion, reviewId);
       await load();
     } catch (error: any) {
       if (error?.errorFields) return;
@@ -253,7 +308,7 @@ export default function PrincipalsTab() {
         domain: assignment.domain,
         enabled: enabled ? 1 : 0,
       });
-      publishSuccess(result.policy_version);
+      publishSuccess(result.policy_version, result.review_id);
       await load();
     } catch (error: any) {
       messageApi.error(error.message || "更新分配失败");
@@ -263,7 +318,7 @@ export default function PrincipalsTab() {
   const revoke = async (assignment: AuthzAssignment) => {
     try {
       const result = await deleteAssignment(assignment.id);
-      publishSuccess(result.policy_version);
+      publishSuccess(result.policy_version, result.review_id);
       await load();
     } catch (error: any) {
       messageApi.error(error.message || "撤销失败");
@@ -767,6 +822,20 @@ export default function PrincipalsTab() {
     }
   };
 
+  const changeAccountStatus = async (person: AuthzPrincipal) => {
+    const enable = person.status !== 1;
+    setChangingAccount(person.principal_id);
+    try {
+      await setUserEnabled(person.principal_id, enable);
+      messageApi.success(`已${enable ? "启用" : "禁用"}账号 ${person.name}`);
+      await load();
+    } catch (error) {
+      messageApi.error(error instanceof Error ? error.message : "账号状态更新失败");
+    } finally {
+      setChangingAccount(null);
+    }
+  };
+
   const columns: ColumnsType<AuthzPrincipal> = [
     {
       title: "用户",
@@ -780,7 +849,49 @@ export default function PrincipalsTab() {
       ),
     },
     { title: "邮箱", dataIndex: "email", width: 220, ellipsis: true, render: (v) => v || "—" },
-    { title: "状态", dataIndex: "status", width: 80, render: (v) => <StatusTag value={v} /> },
+    {
+      title: "账号状态",
+      dataIndex: "status",
+      width: 100,
+      render: (status, person) => {
+        if (!canManage || person.principal_type !== "user") return <StatusTag value={status} />;
+        const active = status === 1;
+        const isSelf = person.principal_id === currentUserId;
+        const action = active ? "禁用" : "启用";
+        const toggle = (
+          <Switch
+            checked={active}
+            checkedChildren="启用"
+            unCheckedChildren="禁用"
+            aria-label={`${person.name} 的账号状态`}
+            disabled={isSelf || changingAccount !== null}
+            loading={changingAccount === person.principal_id}
+          />
+        );
+        if (isSelf)
+          return (
+            <Tooltip title="不能修改自己的账号状态">
+              <span>{toggle}</span>
+            </Tooltip>
+          );
+        return (
+          <Popconfirm
+            title={`确认${action}账号 ${person.name}？`}
+            description={
+              active
+                ? "该人员将无法登录或继续访问系统，已有角色授权会保留。"
+                : "该人员将恢复登录，并使用当前有效的角色授权。"
+            }
+            okText={action}
+            cancelText="取消"
+            okButtonProps={{ danger: active }}
+            onConfirm={() => changeAccountStatus(person)}
+          >
+            {toggle}
+          </Popconfirm>
+        );
+      },
+    },
     {
       title: "角色 / 组织",
       key: "assignments",
@@ -1062,8 +1173,10 @@ export default function PrincipalsTab() {
                     编辑
                   </Button>
                   <Popconfirm
-                    title="撤销该角色组织分配？"
-                    okText="撤销"
+                    title={`撤销 ${managePrincipal?.name} 在${domainName(item.domain)}的「${roleName(item.role_template_id)}」？`}
+                    description="生效后，这条授权将从列表移除，审计日志保留撤销记录。"
+                    okText="确认撤销"
+                    cancelText="取消"
                     okButtonProps={{ danger: true }}
                     onConfirm={() => revoke(item)}
                   >
@@ -1083,22 +1196,42 @@ export default function PrincipalsTab() {
         open={grantOpen}
         onCancel={() => setGrantOpen(false)}
         onOk={() => void saveGrant()}
+        okText="保存授权"
         confirmLoading={saving}
         destroyOnClose
       >
         <Form form={grantForm} layout="vertical" preserve={false}>
-          <Form.Item
-            name="principal_id"
-            label="用户 ID"
-            rules={[{ required: true, message: "请输入用户 ID" }]}
-          >
-            <Input disabled={Boolean(selectedPrincipal)} placeholder="用户 UUID" />
+          <Form.Item name="principal_id" label="用户" rules={[{ required: true, message: "请选择用户" }]}>
+            <Select
+              showSearch
+              disabled={Boolean(selectedPrincipal)}
+              placeholder="搜索用户名或用户 ID"
+              options={(selectedPrincipal ? [selectedPrincipal] : grantAccounts).map((item) => ({
+                label: item.name,
+                value: item.principal_id,
+              }))}
+              filterOption={(input, option) =>
+                [option?.label, option?.value].some((v) => v?.toLowerCase().includes(input.toLowerCase()))
+              }
+              onChange={(id) =>
+                grantForm.setFieldsValue({
+                  role_template_id: grantAccounts.find((item) => item.principal_id === id)
+                    ?.service_principal_id
+                    ? aiRole
+                    : undefined,
+                  domain: [],
+                })
+              }
+            />
           </Form.Item>
           <Form.Item name="role_template_id" label="角色模板" rules={[{ required: true }]}>
             <Select
               showSearch
               optionFilterProp="label"
-              options={roles.map((role) => ({ label: `${role.name}（${role.id}）`, value: role.id }))}
+              options={selectableRoles.map((role) => ({
+                label: `${role.name}（${role.id}）`,
+                value: role.id,
+              }))}
               onChange={(value) => {
                 const currentDomains: string[] = grantForm.getFieldValue("domain") || [];
                 if (value === "system-super-admin") grantForm.setFieldValue("domain", ["*"]);

@@ -34,51 +34,19 @@ export const fetchTaskAbnormalMinerCount = async (venueType: string, taskId: str
   });
 };
 
-/** 多 Agent 场地按最新任务分别查询，再按矿工号聚合。 */
+/** 将同一场地各 Agent 的最新任务一起交给后端，按历史规则汇总。 */
 export const fetchTaskAbnormalMinerCounts = async (
   venueType: string,
   taskIds: string[],
 ): Promise<MinerCodeAnomalySummary> => {
-  const responses = await Promise.all(
-    taskIds.map((taskId) => fetchTaskAbnormalMinerCount(venueType, taskId)),
-  );
-
-  // 单任务时完全采用后端统计口径，避免根据首个 minerCodeData 项自行推算。
-  if (responses.length === 1) {
-    const summary = responses[0].data as TaskAbnormalMinerCount;
-    return {
-      abnormalCount: Number(summary?.abnormalCount ?? 0),
-      minerCodeTotal: Number(summary?.minerCodeTotal ?? 0),
-      minerCodes: summary?.minerCodes ?? [],
-      minerCodeData: summary?.minerCodeData ?? [],
-    };
-  }
-
-  const counts = new Map<string, { minerCode: string; abnormalCount: number }>();
-  let abnormalCount = 0;
-
-  responses.forEach((response) => {
-    const summary = response.data as TaskAbnormalMinerCount;
-    abnormalCount += Number(summary?.abnormalCount ?? 0);
-    (summary?.minerCodeData ?? []).forEach(({ minerCode, abnormalCount: count }) => {
-      const normalizedCode = minerCode.trim();
-      if (!normalizedCode) return;
-      const key = normalizedCode.toLowerCase();
-      const previous = counts.get(key);
-      if (previous) {
-        previous.abnormalCount += Number(count ?? 0);
-      } else {
-        counts.set(key, { minerCode: normalizedCode, abnormalCount: Number(count ?? 0) });
-      }
-    });
-  });
-
-  const minerCodeData = Array.from(counts.values());
+  if (taskIds.length === 0) return { abnormalCount: 0, minerCodeTotal: 0, minerCodes: [], minerCodeData: [] };
+  const response = await fetchTaskAbnormalMinerCount(venueType, taskIds.join(","));
+  const summary = response.data as TaskAbnormalMinerCount;
   return {
-    abnormalCount,
-    minerCodeTotal: minerCodeData.length,
-    minerCodes: minerCodeData.map((item) => item.minerCode),
-    minerCodeData,
+    abnormalCount: Number(summary?.abnormalCount ?? 0),
+    minerCodeTotal: Number(summary?.minerCodeTotal ?? 0),
+    minerCodes: summary?.minerCodes ?? [],
+    minerCodeData: summary?.minerCodeData ?? [],
   };
 };
 

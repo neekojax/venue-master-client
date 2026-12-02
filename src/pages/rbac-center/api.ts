@@ -1,3 +1,4 @@
+import axiosInstance from "@/helper/axiosInstance";
 import { fetchDelete, fetchGet, fetchPost, fetchPut } from "@/helper/fetchHelper";
 
 export type BinaryStatus = 0 | 1;
@@ -42,6 +43,7 @@ export interface AuthzAssignment {
 }
 
 export interface AuthzPrincipal {
+  service_principal_id?: string;
   principal_type: PrincipalType;
   principal_id: string;
   name: string;
@@ -148,6 +150,8 @@ export interface FrontendRoutePage extends PageData<FrontendRoute> {
 }
 
 export interface PolicyResult {
+  review_id?: number;
+  review_status?: string;
   policy_version: number;
 }
 
@@ -245,6 +249,8 @@ export const createUser = (payload: {
   email?: string;
   password: string;
 }) => unwrap<unknown>(fetchPost("/rbac/users", payload));
+export const setUserEnabled = (userId: string, enabled: boolean) =>
+  unwrap<unknown>(axiosInstance.patch(`/admin/${encoded(userId)}/${enabled ? "enable" : "disable"}`, {}));
 export const deleteUser = (userId: string) => unwrap<unknown>(fetchDelete(`/rbac/users/${encoded(userId)}`));
 export const updateUserPassword = (userId: string, password: string) =>
   unwrap<unknown>(fetchPut(`/rbac/users/${encoded(userId)}/password`, { password }));

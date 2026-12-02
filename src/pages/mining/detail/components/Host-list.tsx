@@ -16,6 +16,7 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
+import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 
 import { t } from "@/locales";
 import {
@@ -40,6 +41,7 @@ export type HostRecord = {
 };
 
 const HostList: React.FC = () => {
+  const canManage = useOrganizationPermissions().allows("hosting-record:manage");
   const params = useParams<{ venueId: string; poolId: string }>();
   const venueId = params.venueId!;
   const poolId = params.poolId!;
@@ -148,6 +150,7 @@ const HostList: React.FC = () => {
     {
       title: t("操作"),
       key: "action",
+      hidden: !canManage,
       width: 160,
       render: (_, record) => (
         <div className="flex gap-3">
@@ -170,7 +173,7 @@ const HostList: React.FC = () => {
       <div className="mb-4 flex items-center justify-between">
         {/* <div className="text-lg font-semibold">托管信息</div> */}
         <div></div>
-        <Button type="primary" size="small" onClick={openCreate}>
+        <Button type="primary" size="small" hidden={!canManage} onClick={openCreate}>
           {t("+ 新增记录")}
         </Button>
       </div>

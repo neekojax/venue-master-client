@@ -13,6 +13,7 @@ export enum ActionButtonMode {
 
 type ActionButtonProps<T> = {
   label: string; // 按钮的标签文本
+  okText?: string;
   initialValues: T; // 初始值，能够根据外部传入的类型进行调整
   onSubmit: (values: T) => Promise<void>; // 提交处理函数
   FormComponent: React.FC<{ initialValues: T; onFormInstanceReady: (form: any) => void }>; // 传入表单组件
@@ -21,6 +22,7 @@ type ActionButtonProps<T> = {
 
 export const ActionButton = <T,>({
   label,
+  okText,
   initialValues,
   onSubmit,
   FormComponent,
@@ -68,6 +70,7 @@ export const ActionButton = <T,>({
         open={open}
         initialValues={initialValues}
         onCreate={handleSubmit}
+        okText={okText}
         onCancel={handleModalClose}
         title={label}
         FormComponent={FormComponent} // 传递表单组件

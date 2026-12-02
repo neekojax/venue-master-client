@@ -216,6 +216,12 @@ const SiderItems = (
       ].filter(Boolean),
     },
     {
+      icon: <ShieldCheck size={18} className="stroke-slate-100 [.ant-menu-item-selected_&]:stroke-white" />,
+      key: ROUTE_PATHS.reviews,
+      hidden: hasPermission(ROUTE_PATHS.reviews),
+      label: t("变更审核"),
+    },
+    {
       icon: <ProductOutlined />,
       label: t("电费监控", { context: "nav" }),
       key: ROUTE_PATHS.custodyMenu,
@@ -276,25 +282,6 @@ const SiderItems = (
       label: t("操作日志", { context: "nav" }),
     },
 
-    // {
-    //   icon: <BiLoaderCircle />,
-    //   label: "电网数据",
-    //   key: ROUTE_PATHS.electric,
-    //   children: [
-    //     {
-    //       key: ROUTE_PATHS.electricLimit,
-    //       label: <Link to={ROUTE_PATHS.electricLimit}>限电记录</Link>,
-    //     },
-    //     {
-    //       key: ROUTE_PATHS.electricAverage,
-    //       label: <Link to={ROUTE_PATHS.electricAverage}>平均电价</Link>,
-    //     },
-    //     {
-    //       key: ROUTE_PATHS.electricBasic,
-    //       label: <Link to={ROUTE_PATHS.electricBasic}>基础数据</Link>,
-    //     },
-    //   ].filter(Boolean), // 移除 null 值，避免报错,
-    // },
     // {
     //   icon: <MenuOutlined />,
     //   label: "收益管理",

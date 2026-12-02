@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMediaQuery } from "react-responsive";
-import { useLocation } from "react-router-dom";
+import { matchPath, useLocation } from "react-router-dom";
 import { MenuFoldOutlined, MenuUnfoldOutlined } from "@ant-design/icons";
-import { Button, Flex, Layout } from "antd";
+import { Button, Flex, Layout, Result, Spin } from "antd";
 import { AppHelmet } from "@/components/helmet";
 import LanguageSwitch from "@/components/language-switch";
 import Breadcrumb from "./components/bread-crumb";
@@ -16,6 +16,7 @@ import { setPoolType } from "@/stores"; // 引入自定义选择器
 
 import PoolTypeSelect from "@/layouts/components/pool-type-select.tsx";
 import { t } from "@/locales";
+import { LegacyReviewLink, ReviewBell } from "@/pages/reviews/notification-bell";
 import { checkPermission } from "@/service/api/auth";
 
 export default function MainLayout() {
@@ -27,6 +28,10 @@ export default function MainLayout() {
   const [isSidebarVisible, setIsSidebarVisible] = useState(false); // 状态管理 SiderBar 显示与否
   const isMobile = useMediaQuery({ query: "(max-width: 768px)" });
   const location = useLocation();
+  const actor = localStorage.getItem("user_id") ?? "";
+  const notificationScope = actor + "|" + poolType;
+  const scopeKey = poolType + "|" + location.pathname;
+  const [gate, setGate] = useState({ scope: "", allowed: false });
   useEffect(() => {
     if (isMobile) {
       setIsSidebarVisible(false); // 手机端默认关闭 SiderBar
@@ -60,24 +65,36 @@ export default function MainLayout() {
 
   useEffect(() => {
     // 每次路由变化都会调用
+    let active = true;
     const verify = async () => {
       try {
         const res = await checkPermission();
+        if (!active) return;
         const data = res?.data ?? {};
         const domainMap = (data as any)?.domains;
         const organizations: string[] =
           domainMap && typeof domainMap === "object" ? Object.keys(domainMap) : [];
         const assignments: any[] = Array.isArray((data as any)?.assignments) ? (data as any).assignments : [];
-        const permissionKeys: string[] = Array.isArray((data as any)?.permissions)
-          ? (data as any).permissions
-          : [];
+        const permissionKeys: string[] = Array.isArray(domainMap?.[poolType]) ? domainMap[poolType] : [];
         const frontendRouteItems: any[] = Array.isArray((data as any)?.frontend_routes)
           ? (data as any).frontend_routes
           : [];
+        const orgRoutes: string[] | undefined = (data as any)?.routes_by_domain
+          ? ((data as any).routes_by_domain[poolType] ?? [])
+          : undefined;
         const frontend_routes = frontendRouteItems
           .map((item: any) => (typeof item === "string" ? item : item?.path))
-          .filter((path: any) => typeof path === "string" && path.length > 0)
+          .filter(
+            (path: any) =>
+              typeof path === "string" && path.length > 0 && (!orgRoutes || orgRoutes.includes(path)),
+          )
           .join(",");
+        const catalog: string[] = (data as any)?.catalog_paths ?? [];
+        const registered = catalog.some((path) => matchPath(path, location.pathname));
+        const allowed =
+          !registered ||
+          frontend_routes.split(",").some((path) => !!path && matchPath(path, location.pathname));
+        setGate({ scope: scopeKey, allowed });
         const access_level = assignments
           .map((item: any) => item?.role_template_id)
           .filter((id: any) => typeof id === "string" && id.length > 0)
@@ -92,7 +109,7 @@ export default function MainLayout() {
           // console.log("organizations", organizations);
           // console.log("poolType", poolType);
           // localStorage.setItem("poolType", organizations[0]);
-          setPoolType(organizations[0] === "CANGO" ? "CANG" : organizations[0]);
+          if (organizations.length) setPoolType(organizations[0] === "CANGO" ? "CANG" : organizations[0]);
         }
         localStorage.setItem("api_permissions", JSON.stringify(apiPermissions));
         localStorage.setItem("api_permissions_paths", api_permissions_paths);
@@ -125,42 +142,16 @@ export default function MainLayout() {
         } catch (err) {
           console.log("权限广播error", err);
         }
-
-        // const Permission = data.array.forEach();
-        // ((item: any) => item.id !== 1);
-        // console.log('hasPermission', hasPermission);
-        // if () {
-        //   window.location.href = "/login";
-        //   return;
-        // }
-        // const hasPermission = data.some((item: any) => item.path === location.pathname);
-        // console.log('hasPermission', hasPermission);
-
-        // if (location.pathname === "/login") {
-        //   return;
-        // }
-        // window.location.href = "/login";
-        // console.log('权限结果', location.pathname, res);
-        // if (location.pathname === "/login") {
-        //   return;
-        // }
-
-        // if (!res?.data?.length) {
-        //   // 没有权限，重定向到登录页
-        //   window.location.href = "/login";
-        //   return;
-        // }
-        // if (res?.data?.length === 0) {
-        //   // 没有权限，重定向到登录页
-        //   window.location.href = "/login";
-        //   return;
-        // }
       } catch (err) {
+        if (active) setGate({ scope: scopeKey, allowed: false });
         console.error(err);
       }
     };
     verify();
-  }, [location.pathname]); // 路径变化触发
+    return () => {
+      active = false;
+    };
+  }, [location.pathname, poolType]); // 路径变化触发
 
   return (
     <>
@@ -207,11 +198,19 @@ export default function MainLayout() {
                   <PoolTypeSelect />
                 </>
               )}
+              {actor && <ReviewBell key={notificationScope} actor={actor} organization={poolType || ""} />}
               <LanguageSwitch />
               <UserAvatar />
             </Flex>
           </Layout.Header>
-          <Content />
+          {gate.scope !== scopeKey ? (
+            <Spin className="m-8" />
+          ) : gate.allowed ? (
+            <Content key={poolType} />
+          ) : (
+            <Result status="403" title="无权访问此页面" subTitle="请检查当前组织和岗位授权。" />
+          )}
+          {actor && gate.scope === scopeKey && gate.allowed && <LegacyReviewLink />}
           {/* <div v-show="">
             检测到系统有新版本发布，请立即刷新页面！
             <Button

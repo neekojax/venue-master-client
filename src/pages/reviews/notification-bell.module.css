@@ -1,0 +1,91 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  max-height: min(520px, calc(100dvh - 88px));
+  outline: none;
+}
+
+.header,
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.header {
+  padding: 14px 14px 10px 20px;
+}
+
+.header h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+.groupHead {
+  padding: 5px 12px;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+}
+.body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+}
+
+.state {
+  display: grid;
+  min-height: 132px;
+  place-items: center;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.notice:global(.ant-btn) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  height: auto;
+  padding: 10px 12px;
+  gap: 4px;
+  text-align: start;
+  white-space: normal;
+}
+
+.row strong {
+  font-weight: 600;
+}
+
+.row :global(.ant-tag) {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.notice .row:last-child {
+  font-size: 12px;
+}
+
+.footer {
+  display: flex;
+  justify-content: center;
+  padding: 8px 12px 12px;
+}
+
+.summary, .reason, .row strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.reason { color: var(--ant-color-error-text, #a82925); }

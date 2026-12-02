@@ -12,7 +12,7 @@ export default function useAnomalyReasonPermissions(venueType: string) {
       const keys: string[] = data?.domains?.[venueType] ?? [];
       const all = keys.includes("system:all");
       return {
-        canCreate: all || keys.includes("miner-agent-monitor:manage"),
+        canCreate: all || keys.includes("miner-anomaly-reason:manage"),
         canEdit: all || keys.includes("miner-anomaly-reason:manage"),
       };
     },

@@ -16,10 +16,6 @@ export const ROUTE_PATHS = {
   // miningSiteDetail: (venueId: string | number) => `/venue/detail/${venueId}`, // 场地详情，需传参数
   dashboard: "/dashboard",
   dailyAveragePrice: "/custody-menu/price",
-  electric: "/electric",
-  electricLimit: "/electric/limit",
-  electricAverage: "/electric/average",
-  electricBasic: "/electric/basic",
   utility: "/utility",
 
   mining: "/mining",
@@ -58,6 +54,7 @@ export const ROUTE_PATHS = {
   profitDetail: "/profit-detail",
 
   report: "/report",
+  reviews: "/reviews",
   dailyReport: "/report/daily",
   dailySnapshot: "/report/daily/snapshots",
   dataSummary: "/report/data-summary", // 数据概览

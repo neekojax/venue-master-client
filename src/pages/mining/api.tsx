@@ -105,7 +105,7 @@ export const updateHostRecord = async (data: HostRecordUpdate) => {
 };
 // 删除操作日志
 export const deleteHostRecord = async (id: number) => {
-  return await fetchDelete(`miningPool/deleteHostRecord/${id}`);
+  return await fetchDelete(`hosting/record/delete/${id}`);
 };
 
 // Excel文件上传

@@ -16,6 +16,7 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
+import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 
 import { t } from "@/locales";
 import AssetPoolRecordHistory from "@/pages/mining/detail/components/Asset-Pool-Record-History.tsx";
@@ -27,6 +28,7 @@ import {
   usePoolRecordUpdate,
 } from "@/pages/mining/hook.ts";
 import type { AssetSiteInfo, PoolRecordCreate, PoolRecordUpdate } from "@/pages/mining/type.tsx";
+import { useSubmissionReceipt } from "@/pages/reviews/my-submissions";
 
 type PoolRecord = {
   id: number;
@@ -103,6 +105,9 @@ function renderOverclockTag(value: number | undefined) {
 }
 
 const OperationLog: React.FC = () => {
+  const { allows } = useOrganizationPermissions();
+  const canManage = allows("pool-change:manage");
+  const showReceipt = useSubmissionReceipt();
   const params = useParams<{ venueId: string; poolId: string }>();
   const venueId = params.venueId!;
   const poolId = params.poolId!;
@@ -185,27 +190,28 @@ const OperationLog: React.FC = () => {
 
     try {
       if (editingRecord) {
-        await updateMutation.mutateAsync({ ...(payload as PoolRecordUpdate), id: editingRecord.id });
-        message.success(t("已更新"));
+        const result = await updateMutation.mutateAsync({
+          ...(payload as PoolRecordUpdate),
+          id: editingRecord.id,
+        });
+        showReceipt(result.data.review_id);
       } else {
-        await createMutation.mutateAsync(payload as PoolRecordCreate);
-        message.success(t("已新增"));
+        const result = await createMutation.mutateAsync(payload as PoolRecordCreate);
+        showReceipt(result.data.review_id);
       }
       setIsModalOpen(false);
       form.resetFields();
     } catch (e) {
-      // 已在 hook 中处理 onError
-      console.log(e);
+      if (!(e as { errorFields?: unknown[] }).errorFields) message.error((e as Error).message);
     }
   };
 
   const handleDelete = async (record: PoolRecord) => {
     try {
-      await deleteMutation.mutateAsync(record.id);
-      message.success(t("已删除"));
+      const result = await deleteMutation.mutateAsync(record.id);
+      showReceipt(result.data.review_id);
     } catch (e) {
-      // 已在 hook 中处理 onError
-      console.log(e);
+      if (!(e as { errorFields?: unknown[] }).errorFields) message.error((e as Error).message);
     }
   };
 
@@ -253,6 +259,7 @@ const OperationLog: React.FC = () => {
     {
       title: t("操作"),
       key: "action",
+      hidden: !canManage,
       width: 160,
       render: (_, record) => (
         <div className="flex gap-3">
@@ -260,7 +267,7 @@ const OperationLog: React.FC = () => {
           <Popconfirm
             title={t("确认删除该记录？")}
             onConfirm={() => handleDelete(record)}
-            okText={t("删除")}
+            okText={t("提交审核")}
             cancelText={t("取消")}
           >
             <a>{t("删除")}</a>
@@ -290,7 +297,7 @@ const OperationLog: React.FC = () => {
                     操作记录（venueId: {venueId}, poolId: {poolId}）
                 </div> */}
         <div></div>
-        <Button type="primary" size="small" onClick={openCreate}>
+        <Button type="primary" size="small" hidden={!canManage} onClick={openCreate}>
           {t("+ 新增记录")}
         </Button>
       </div>
@@ -309,6 +316,7 @@ const OperationLog: React.FC = () => {
         title={editingRecord ? t("编辑记录") : t("新增记录")}
         open={isModalOpen}
         onOk={handleSubmit}
+        okText={t("提交审核")}
         onCancel={() => setIsModalOpen(false)}
         confirmLoading={createMutation.isPending || updateMutation.isPending}
         destroyOnClose

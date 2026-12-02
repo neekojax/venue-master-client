@@ -25,6 +25,7 @@ import {
 import type { ColumnsType } from "antd/es/table";
 import dayjs, { Dayjs } from "dayjs";
 import isBetween from "dayjs/plugin/isBetween"; // 引入 isBetween 插件
+import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 import { useSelector, useSettingsStore } from "@/stores"; // 根据实际路径调整
 import { getTimeDifference } from "@/utils/date";
 
@@ -61,7 +62,6 @@ interface EventLog {
 
 const App: React.FC = () => {
   const [isModalVisible, setIsModalVisible] = useState(false);
-  const [selectedRowKeys] = useState<React.Key[]>([]);
   const [form] = Form.useForm();
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
   const params = useParams<{ venueId: string; venueName: string }>();
@@ -72,6 +72,7 @@ const App: React.FC = () => {
   // const { data: venueList } = useVenueList(poolType);
   const newMutation = useEventNew();
   const updateMutation = useEventUpdate();
+  const { allows } = useOrganizationPermissions();
   const deleteMutation = useDeleteUpdate();
   const [selectedDurationType, setSelectedDurationType] = useState<string>("");
   // 新增筛选状态
@@ -303,6 +304,7 @@ const App: React.FC = () => {
           <Button
             type="text"
             icon={<EditOutlined />}
+            hidden={!allows("event:update")}
             onClick={() => handleEdit(record)}
             className="!rounded-button"
           />
@@ -312,7 +314,12 @@ const App: React.FC = () => {
             okText={t("确定")}
             cancelText={t("取消")}
           >
-            <Button type="text" icon={<DeleteOutlined />} className="!rounded-button" />
+            <Button
+              hidden={!allows("event:delete")}
+              type="text"
+              icon={<DeleteOutlined />}
+              className="!rounded-button"
+            />
           </Popconfirm>
         </Space>
       ),
@@ -420,10 +427,11 @@ const App: React.FC = () => {
       <div className="mx-auto bg-white rounded-lg shadow-sm">
         <div className="p-6 border-b border-gray-200">
           <div className="grid grid-cols-[auto_1fr] gap-6 mb-6 filter-form">
-            {localStorage.getItem("user_access_level") != "special" && (
+            {allows("event:create") && (
               <Button
                 type="primary"
                 icon={<PlusOutlined />}
+                hidden={!allows("event:create")}
                 onClick={handleAdd}
                 size="middle"
                 className="!rounded-button"
@@ -454,17 +462,7 @@ const App: React.FC = () => {
 
           <div className="flex items-center gap-4 mb-6">
             <Space>
-              {localStorage.getItem("user_access_level") != "special" && selectedRowKeys.length > 0 && (
-                <Button
-                  danger
-                  icon={<DeleteOutlined />}
-                  onClick={() => message.success(t("批量删除成功"))}
-                  className="!rounded-button"
-                >
-                  {t("批量删除")}
-                </Button>
-              )}
-              {localStorage.getItem("user_access_level") != "special" && (
+              {allows("event:create") && (
                 <>
                   <UploadExcel />
                   <Button

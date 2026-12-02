@@ -6,7 +6,6 @@ import { landingRoute } from "./modules/landing";
 import { userRoute } from "./modules/user";
 import { ROUTE_PATHS } from "@/constants/common";
 import { custodyMenuRoute } from "@/router/modules/custody-statistics.tsx";
-import { electricMenuRoute } from "@/router/modules/electric-data.tsx";
 import { hashDetailRoute } from "@/router/modules/hash-detail.tsx";
 import { logsRoute } from "@/router/modules/logs.tsx";
 import { miningRoute } from "@/router/modules/mining.tsx";
@@ -54,10 +53,19 @@ const routes: RouteObject[] = [
       poolProfitHistoryRoute,
       poolHashHistoryRoute,
       custodyMenuRoute,
-      electricMenuRoute,
       utilityRoute,
       rbacCenterRoute,
       logsRoute,
+      {
+        path: ROUTE_PATHS.reviews + "/:id",
+        lazy: async () => ({ Component: (await import("@/pages/reviews/request-page")).default }),
+        handle: { title: "申请详情" },
+      },
+      {
+        path: ROUTE_PATHS.reviews,
+        lazy: async () => ({ Component: (await import("@/pages/reviews")).default }),
+        handle: { title: "变更审核" },
+      },
     ],
   },
   {

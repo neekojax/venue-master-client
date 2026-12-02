@@ -3,11 +3,12 @@ import {
   CopyOutlined,
   DeleteOutlined,
   EditOutlined,
+  FilterOutlined,
   PlusOutlined,
   ReloadOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
-import type { TablePaginationConfig, TableProps } from "antd";
+import type { TableProps } from "antd";
 import {
   Alert,
   Button,
@@ -17,10 +18,13 @@ import {
   InputNumber,
   message,
   Modal,
+  Pagination,
   Popconfirm,
+  Popover,
   Space,
   Table,
   Tag,
+  Tooltip,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
@@ -41,10 +45,16 @@ import type {
   SiteDailyAnomalyRefreshSubmitData,
   SiteDailyAnomalyRefreshTask,
 } from "./types";
+import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 import useAuthRedirect from "@/hooks/useAuthRedirect";
 import { useSelector, useSettingsStore } from "@/stores";
 
+import "@/components/edit-table/styles.css";
+
 import { t } from "@/locales";
+
+const DEFAULT_PAGE_SIZE = 10;
+const ACTION_COLUMN_WIDTH = 252;
 
 function pickValue<T>(...values: T[]): T | undefined {
   return values.find((value) => value !== undefined && value !== null);
@@ -128,19 +138,62 @@ function formatDateTime(value?: string) {
   return value.replace("T", " ").replace("Z", "");
 }
 
-function renderBlacklistTags(items: string[], tagClassName?: string) {
-  if (!items.length) {
-    return <span className="text-gray-400">-</span>;
-  }
+function renderBindingTags(items: string[], label: string, tagClassName = "") {
+  if (!items.length) return <span className="text-slate-400">-</span>;
 
   return (
-    <div className="flex flex-wrap gap-1">
-      {items.map((item) => (
-        <Tag key={item} className={tagClassName ? `!mr-0 ${tagClassName}` : "!mr-0"}>
-          {item}
-        </Tag>
-      ))}
+    <div className="flex min-w-0 items-center gap-1">
+      <Tag className={`!m-0 min-w-0 truncate ${tagClassName}`} title={items[0]}>
+        {items[0]}
+      </Tag>
+      {items.length > 1 && (
+        <Popover
+          trigger="click"
+          title={label}
+          content={
+            <ul className="m-0 max-h-64 max-w-72 list-none overflow-auto p-0 text-xs leading-6">
+              {items.map((item, index) => (
+                <li key={index} className="break-all">
+                  {item}
+                </li>
+              ))}
+            </ul>
+          }
+        >
+          <Button
+            type="text"
+            size="small"
+            className="shrink-0 !px-1 !text-xs"
+            aria-label={`${t("查看全部")} · ${label} (${items.length})`}
+          >
+            +{items.length - 1}
+          </Button>
+        </Popover>
+      )}
     </div>
+  );
+}
+
+function renderBindingName(name: string, code: string | undefined, codeLabel: string) {
+  if (!name && !code) return "-";
+  return (
+    <Tooltip
+      trigger={["hover", "focus"]}
+      title={
+        <div className="break-words">
+          {name}
+          {code && code !== name && (
+            <div>
+              {codeLabel}：{code}
+            </div>
+          )}
+        </div>
+      }
+    >
+      <span tabIndex={0} className="block truncate font-medium">
+        {name || "-"}
+      </span>
+    </Tooltip>
   );
 }
 
@@ -166,10 +219,11 @@ function getRefreshTaskStatusText(task?: SiteDailyAnomalyRefreshTask) {
 export default function MiningAgentSettingPage() {
   useAuthRedirect();
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
+  const canConfigure = useOrganizationPermissions().allows("miner-agent-monitor:manage");
 
   const [searchForm] = Form.useForm<SiteAgentBindingSearchValues>();
   const [modalForm] = Form.useForm<SiteAgentBindingFormValues>();
-  const [query, setQuery] = useState<SiteAgentBindingQueryParams>({ page: 1, pageSize: 20 });
+  const [query, setQuery] = useState<SiteAgentBindingQueryParams>({ page: 1, pageSize: DEFAULT_PAGE_SIZE });
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<SiteAgentBindingRecord | null>(null);
   const [filterExpanded, setFilterExpanded] = useState(true);
@@ -198,7 +252,7 @@ export default function MiningAgentSettingPage() {
     return {
       total: Number(payload?.total ?? 0),
       page: Number(payload?.page ?? query.page ?? 1),
-      pageSize: Number(payload?.pageSize ?? query.pageSize ?? 20),
+      pageSize: Number(payload?.pageSize ?? query.pageSize ?? DEFAULT_PAGE_SIZE),
       list: rows,
     };
   }, [listQuery.data, query.page, query.pageSize]);
@@ -353,7 +407,7 @@ export default function MiningAgentSettingPage() {
     (values: SiteAgentBindingSearchValues) => {
       setQuery({
         page: 1,
-        pageSize: query.pageSize ?? 20,
+        pageSize: query.pageSize ?? DEFAULT_PAGE_SIZE,
         siteCode: values.siteCode?.trim() || undefined,
         siteName: values.siteName?.trim() || undefined,
         agentCode: values.agentCode?.trim() || undefined,
@@ -365,7 +419,7 @@ export default function MiningAgentSettingPage() {
 
   const handleReset = useCallback(() => {
     searchForm.resetFields();
-    setQuery({ page: 1, pageSize: query.pageSize ?? 20 });
+    setQuery({ page: 1, pageSize: query.pageSize ?? DEFAULT_PAGE_SIZE });
   }, [query.pageSize, searchForm]);
 
   const handleCopyIpRanges = useCallback(async (record: SiteAgentBindingRecord) => {
@@ -411,7 +465,7 @@ export default function MiningAgentSettingPage() {
       {
         title: t("序号"),
         key: "index",
-        width: 70,
+        width: 60,
         render: (_: unknown, __: SiteAgentBindingRecord, index: number) =>
           (listData.page - 1) * listData.pageSize + index + 1,
       },
@@ -420,91 +474,77 @@ export default function MiningAgentSettingPage() {
         dataIndex: "siteName",
         key: "siteName",
         width: 220,
-        render: (value: string, record: SiteAgentBindingRecord) => (
-          <div className="min-w-0">
-            <div className="font-medium text-gray-800 break-all">{value || "-"}</div>
-            <div className="text-xs text-gray-500 mt-1 break-all">{record.siteCode || "-"}</div>
-          </div>
-        ),
+        render: (value: string, record: SiteAgentBindingRecord) =>
+          renderBindingName(value, record.siteCode, t("场地编码")),
       },
       {
         title: t("代理信息"),
         key: "agentInfo",
         width: 240,
-        render: (_: unknown, record: SiteAgentBindingRecord) => (
-          <div className="min-w-0">
-            <div className="font-medium text-gray-800 break-all">{record.agentName || "-"}</div>
-            <div className="text-xs text-gray-500 mt-1 break-all">{record.agentCode || "-"}</div>
-          </div>
-        ),
+        render: (_: unknown, record: SiteAgentBindingRecord) =>
+          renderBindingName(record.agentName, record.agentCode, t("代理编码")),
       },
       {
         title: t("代理 IP"),
         dataIndex: "agentIps",
         key: "agentIps",
-        width: 230,
-        render: (value: string[]) => renderBlacklistTags(value),
+        width: 148,
+        render: (value: string[]) => renderBindingTags(value, t("代理 IP")),
       },
       {
         title: t("矿工号白名单"),
         dataIndex: "minerCodeWhitelist",
         key: "minerCodeWhitelist",
-        width: 240,
+        width: 165,
         render: (value: string[]) =>
-          renderBlacklistTags(value, "!border-emerald-200 !bg-emerald-50 !text-emerald-700"),
+          renderBindingTags(value, t("矿工号白名单"), "!border-emerald-200 !bg-emerald-50 !text-emerald-700"),
       },
       {
         title: t("矿机编号黑名单"),
         dataIndex: "minerCodeBlacklist",
         key: "minerCodeBlacklist",
-        width: 240,
+        width: 155,
         render: (value: string[]) =>
-          renderBlacklistTags(value, "!border-rose-200 !bg-rose-50 !text-rose-700"),
+          renderBindingTags(value, t("矿机编号黑名单"), "!border-rose-200 !bg-rose-50 !text-rose-700"),
       },
       {
         title: t("机型黑名单"),
         dataIndex: "machineTypeBlacklist",
         key: "machineTypeBlacklist",
-        width: 220,
+        width: 140,
         render: (value: string[]) =>
-          renderBlacklistTags(value, "!border-amber-200 !bg-amber-50 !text-amber-700"),
+          renderBindingTags(value, t("机型黑名单"), "!border-rose-200 !bg-rose-50 !text-rose-700"),
       },
       {
         title: t("IP 范围"),
         dataIndex: "ipRanges",
         key: "ipRanges",
-        width: 260,
+        width: 130,
         render: (value: string[], record: SiteAgentBindingRecord) => {
           if (!value.length) {
             return <span className="text-gray-400">-</span>;
           }
 
           return (
-            <div className="space-y-2">
-              <div className="text-xs text-gray-500">{t("共 {{length}} 段", { length: value.length })}</div>
-              <Space size="small" wrap>
-                <Button
-                  size="small"
-                  className="!border-indigo-200 !bg-indigo-50 !text-indigo-600 hover:!border-indigo-300 hover:!bg-indigo-100 hover:!text-indigo-700"
-                  onClick={() =>
-                    setIpRangesPreview({
-                      agentName: record.agentName,
-                      items: value,
-                    })
-                  }
-                >
-                  {t("查看")}
-                </Button>
-                <Button
-                  size="small"
-                  icon={<CopyOutlined />}
-                  className="!border-emerald-200 !bg-emerald-50 !text-emerald-600 hover:!border-emerald-300 hover:!bg-emerald-100 hover:!text-emerald-700"
-                  onClick={() => void handleCopyIpRanges(record)}
-                >
-                  {t("复制")}
-                </Button>
-              </Space>
-            </div>
+            <Space size={2}>
+              <Button
+                type="link"
+                size="small"
+                className="!px-1"
+                title={t("查看")}
+                onClick={() => setIpRangesPreview({ agentName: record.agentName, items: value })}
+              >
+                {t("共 {{length}} 段", { length: value.length })}
+              </Button>
+              <Button
+                type="text"
+                size="small"
+                icon={<CopyOutlined />}
+                aria-label={t("复制")}
+                title={t("复制")}
+                onClick={() => void handleCopyIpRanges(record)}
+              />
+            </Space>
           );
         },
       },
@@ -512,28 +552,31 @@ export default function MiningAgentSettingPage() {
         title: t("启动分钟"),
         dataIndex: "startMinute",
         key: "startMinute",
-        width: 105,
+        width: 85,
         render: (value: number | undefined) => value ?? "-",
       },
       {
         title: t("资产场地ID"),
         dataIndex: "assetSiteId",
         key: "assetSiteId",
-        width: 120,
+        width: 100,
         render: (value: number | undefined) => value ?? "-",
       },
       {
         title: t("更新时间"),
         dataIndex: "updatedAt",
         key: "updatedAt",
-        width: 180,
-        render: (value: string | undefined) => formatDateTime(value),
+        width: 200,
+        render: (value?: string) => (
+          <span className="tabular-nums text-slate-500">{formatDateTime(value)}</span>
+        ),
       },
       {
         title: t("操作"),
         key: "action",
         fixed: "right",
-        width: 260,
+        width: ACTION_COLUMN_WIDTH,
+        hidden: !canConfigure,
         render: (_: unknown, record: SiteAgentBindingRecord) => {
           const siteRefreshLoading =
             (refreshSiteMutation.isPending && submittingRefreshSiteCode === record.siteCode) ||
@@ -541,24 +584,25 @@ export default function MiningAgentSettingPage() {
           const refreshDisabled = isRefreshTaskActive && activeRefreshSiteCode !== record.siteCode;
 
           return (
-            <Space size="small" wrap>
+            <Space size={4}>
+              <Button
+                type="link"
+                size="small"
+                className="!px-1"
+                icon={<EditOutlined />}
+                onClick={() => handleEdit(record)}
+              >
+                {t("编辑")}
+              </Button>
               <Button
                 size="small"
                 icon={<ReloadOutlined />}
-                className="!border-sky-200 !bg-sky-50 !text-sky-700 hover:!border-sky-300 hover:!bg-sky-100 hover:!text-sky-800"
+                aria-label={t("刷新异常数")}
                 onClick={() => void handleRefreshSite(record)}
                 loading={siteRefreshLoading}
                 disabled={refreshDisabled}
               >
                 {t("刷新异常数")}
-              </Button>
-              <Button
-                size="small"
-                icon={<EditOutlined />}
-                className="!border-sky-200 !bg-sky-50 !text-sky-700 hover:!border-sky-300 hover:!bg-sky-100 hover:!text-sky-800"
-                onClick={() => handleEdit(record)}
-              >
-                {t("编辑")}
               </Button>
               <Popconfirm
                 title={t("确认删除该代理设置？")}
@@ -570,11 +614,11 @@ export default function MiningAgentSettingPage() {
                   danger
                   size="small"
                   icon={<DeleteOutlined />}
-                  className="!border-rose-200 !bg-rose-50 !text-rose-600 hover:!border-rose-300 hover:!bg-rose-100 hover:!text-rose-700"
+                  type="text"
+                  aria-label={t("删除")}
+                  title={t("删除")}
                   loading={deleteMutation.isPending}
-                >
-                  {t("删除")}
-                </Button>
+                />
               </Popconfirm>
             </Space>
           );
@@ -582,6 +626,7 @@ export default function MiningAgentSettingPage() {
       },
     ],
     [
+      canConfigure,
       activeRefreshSiteCode,
       deleteMutation.isPending,
       handleDelete,
@@ -595,23 +640,6 @@ export default function MiningAgentSettingPage() {
       submittingRefreshSiteCode,
     ],
   );
-
-  const pagination: TablePaginationConfig = {
-    current: listData.page,
-    pageSize: listData.pageSize,
-    total: listData.total,
-    showSizeChanger: true,
-    pageSizeOptions: [10, 20, 50, 100, 200],
-    showTotal: (total) => t("共 {{total}} 条记录", { total: total }),
-    locale: { items_per_page: t("条/页") },
-    onChange: (page, pageSize) => {
-      setQuery((prev) => ({
-        ...prev,
-        page,
-        pageSize,
-      }));
-    },
-  };
 
   const submitting = createMutation.isPending || updateMutation.isPending;
 
@@ -635,177 +663,173 @@ export default function MiningAgentSettingPage() {
       : t("刷新全场异常数");
 
   return (
-    <div className="min-h-full bg-[#f5f5f5] -m-4 p-4">
-      <div className="w-full min-w-0 max-w-full bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
-        <div className="bg-white">
-          <div className="px-5 pt-4 pb-3 border-b border-gray-200 bg-white flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-semibold text-gray-800 m-0">{t("矿机代理设置")}</h2>
-              <div className="text-xs text-gray-500 mt-1">
-                {t("当前场地类型：{{value}}", { value: poolType || "-" })}
-              </div>
-            </div>
-            <Space>
+    <div className="longdataTable min-w-0 rounded-lg bg-white py-5 [&_.ant-table-tbody>tr>td.ant-table-cell]:!py-2">
+      <div className="mx-2 flex flex-wrap items-center gap-3 px-0.5">
+        <div id="agent-binding-filters" hidden={!filterExpanded} className="min-w-0 flex-[1_1_660px]">
+          <Form
+            form={searchForm}
+            name="agent-binding-search"
+            layout="inline"
+            size="middle"
+            onFinish={handleSearch}
+            aria-label={t("以下筛选项均支持模糊搜索")}
+            className="!flex-wrap items-center gap-2 [&_.ant-form-item]:!m-0"
+          >
+            {(
+              [
+                ["siteCode", t("场地编码")],
+                ["siteName", t("场地名称")],
+                ["agentCode", t("代理编码")],
+                ["agentName", t("代理名称")],
+              ] as const
+            ).map(([name, label]) => (
+              <Form.Item key={name} name={name} className="min-w-0 flex-[1_1_8rem]">
+                <Input allowClear aria-label={label} placeholder={label} />
+              </Form.Item>
+            ))}
+            <Button size="small" onClick={handleReset}>
+              {t("重置")}
+            </Button>
+            <Button size="small" type="primary" htmlType="submit" icon={<SearchOutlined />}>
+              {t("搜索")}
+            </Button>
+          </Form>
+        </div>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <Button
+            type="text"
+            size="small"
+            icon={<FilterOutlined />}
+            title={filterExpanded ? t("收起筛选") : t("展开筛选")}
+            aria-label={filterExpanded ? t("收起筛选") : t("展开筛选")}
+            aria-controls="agent-binding-filters"
+            aria-expanded={filterExpanded}
+            onClick={() => setFilterExpanded((v) => !v)}
+          />
+          <Button
+            type="text"
+            size="small"
+            icon={<ReloadOutlined />}
+            title={t("刷新")}
+            aria-label={t("刷新")}
+            onClick={() => void listQuery.refetch()}
+            loading={listQuery.isFetching}
+          />
+          {canConfigure && (
+            <>
               <Button
+                size="small"
                 onClick={() => void handleRefreshAll()}
                 loading={(refreshAllMutation.isPending && submittingRefreshAll) || activeRefreshAllSite}
                 disabled={isRefreshTaskActive && !activeRefreshAllSite}
               >
                 {refreshAllButtonText}
               </Button>
-              <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
+              <Button size="small" type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
                 {t("新增代理设置")}
               </Button>
-            </Space>
-          </div>
-
-          {currentRefreshTask ? (
-            <div className="px-4 pt-4">
-              <Alert
-                type={getRefreshTaskAlertType(currentRefreshTask)}
-                showIcon
-                closable
-                onClose={() => {
-                  setRefreshTaskId(null);
-                  setRefreshTaskSnapshot(null);
-                  notifyTaskStatusRef.current = "";
-                }}
-                message={t("{{value}}异常数刷新{{value2}}", {
-                  value:
-                    currentRefreshTask.scopeType === "all_site"
-                      ? t("全场")
-                      : currentRefreshTask.siteCode || t("场地"),
-                  value2: getRefreshTaskStatusText(currentRefreshTask),
-                })}
-                description={
-                  <div className="text-xs leading-6">
-                    <div>
-                      {t("任务 ID：")}
-                      <span className="font-mono">{currentRefreshTask.taskId}</span>
-                    </div>
-                    <div>
-                      {t("时间窗口：{{dateFrom}} 至 {{dateTo}}，共{{value}} {{windowDays}} 天", {
-                        dateFrom: currentRefreshTask.dateFrom,
-                        dateTo: currentRefreshTask.dateTo,
-                        value: " ",
-                        windowDays: currentRefreshTask.windowDays,
-                      })}
-                    </div>
-                    <div>
-                      {t("场地数：{{siteCount}}，删除：{{deletedRows}}，写入： {{upsertedRows}}", {
-                        siteCount: currentRefreshTask.siteCount,
-                        deletedRows: currentRefreshTask.deletedRows,
-                        upsertedRows: currentRefreshTask.upsertedRows,
-                      })}
-                    </div>
-                    <div>
-                      {t("创建时间：{{value}}，更新时间： {{value2}}", {
-                        value: formatDateTime(currentRefreshTask.createdAt),
-                        value2: formatDateTime(currentRefreshTask.updatedAt),
-                      })}
-                    </div>
-                    {currentRefreshTask.startedAt ? (
-                      <div>
-                        {t("开始时间：{{value}} {{value2}}", {
-                          value: formatDateTime(currentRefreshTask.startedAt),
-                          value2: currentRefreshTask.finishedAt
-                            ? t("，完成时间：{{value}}", {
-                                value: formatDateTime(currentRefreshTask.finishedAt),
-                              })
-                            : "",
-                        })}
-                      </div>
-                    ) : null}
-                    {currentRefreshTask.errorMessage ? (
-                      <div className="text-red-500">
-                        {t("错误信息：{{errorMessage}}", { errorMessage: currentRefreshTask.errorMessage })}
-                      </div>
-                    ) : null}
-                  </div>
-                }
-              />
-            </div>
-          ) : null}
-
-          {filterExpanded ? (
-            <div className="px-5 py-4 border-b border-gray-200 bg-white">
-              <Form
-                form={searchForm}
-                layout="horizontal"
-                labelAlign="left"
-                colon={false}
-                onFinish={handleSearch}
-                labelCol={{ flex: "0 0 88px" }}
-                wrapperCol={{ flex: "1 1 0" }}
-                className="[&_.ant-form-item]:!mb-0 [&_.ant-form-item-label>label]:!font-semibold [&_.ant-form-item-label>label]:!text-gray-800"
-              >
-                <div className="mb-3 text-xs text-gray-500">{t("以下筛选项均支持模糊搜索")}</div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-4 items-end">
-                  <Form.Item name="siteCode" label={t("场地编码")} className="!mb-0 min-w-0">
-                    <Input allowClear placeholder={t("请输入场地编码关键词")} />
-                  </Form.Item>
-                  <Form.Item name="siteName" label={t("场地名称")} className="!mb-0 min-w-0">
-                    <Input allowClear placeholder={t("请输入场地名称关键词")} />
-                  </Form.Item>
-                  <Form.Item name="agentCode" label={t("代理编码")} className="!mb-0 min-w-0">
-                    <Input allowClear placeholder={t("请输入代理编码关键词")} />
-                  </Form.Item>
-                  <Form.Item name="agentName" label={t("代理名称")} className="!mb-0 min-w-0">
-                    <Input allowClear placeholder={t("请输入代理名称关键词")} />
-                  </Form.Item>
-                  <div className="flex min-w-0 justify-end gap-2 pb-0.5 md:col-span-2 lg:col-span-4">
-                    <Button onClick={handleReset}>{t("重置")}</Button>
-                    <Button type="primary" htmlType="submit">
-                      {t("搜索")}
-                    </Button>
-                  </div>
-                </div>
-              </Form>
-            </div>
-          ) : null}
-
-          <div className="w-full min-w-0 overflow-x-auto bg-white">
-            <div className="flex justify-end items-center gap-1 border-b border-gray-100 px-4 py-2">
-              <Button
-                type="text"
-                shape="circle"
-                icon={<SearchOutlined className={filterExpanded ? "text-[#1677ff]" : "text-gray-500"} />}
-                className={filterExpanded ? "!bg-[#e6f4ff]" : undefined}
-                onClick={() => setFilterExpanded((v) => !v)}
-              />
-              <Button
-                type="text"
-                shape="circle"
-                icon={<ReloadOutlined />}
-                onClick={() => void listQuery.refetch()}
-                loading={listQuery.isFetching}
-              />
-            </div>
-
-            {listQuery.isError ? (
-              <Alert
-                className="m-4"
-                type="error"
-                showIcon
-                message={(listQuery.error as Error)?.message || t("矿机代理设置列表加载失败")}
-              />
-            ) : null}
-
-            <div className="px-4 pb-4">
-              <Table<SiteAgentBindingRecord>
-                rowKey="key"
-                columns={columns}
-                dataSource={listData.list}
-                loading={listQuery.isLoading || listQuery.isFetching}
-                size="middle"
-                bordered={false}
-                scroll={{ x: 1935 }}
-                locale={tableLocale}
-                pagination={pagination}
-              />
-            </div>
-          </div>
+            </>
+          )}
         </div>
+      </div>
+      {currentRefreshTask ? (
+        <div className="px-4 pt-4">
+          <Alert
+            type={getRefreshTaskAlertType(currentRefreshTask)}
+            showIcon
+            closable
+            onClose={() => {
+              setRefreshTaskId(null);
+              setRefreshTaskSnapshot(null);
+              notifyTaskStatusRef.current = "";
+            }}
+            message={t("{{value}}异常数刷新{{value2}}", {
+              value:
+                currentRefreshTask.scopeType === "all_site"
+                  ? t("全场")
+                  : currentRefreshTask.siteCode || t("场地"),
+              value2: getRefreshTaskStatusText(currentRefreshTask),
+            })}
+            description={
+              <div className="text-xs leading-6">
+                <div>
+                  {t("任务 ID：")}
+                  <span className="font-mono">{currentRefreshTask.taskId}</span>
+                </div>
+                <div>
+                  {t("时间窗口：{{dateFrom}} 至 {{dateTo}}，共{{value}} {{windowDays}} 天", {
+                    dateFrom: currentRefreshTask.dateFrom,
+                    dateTo: currentRefreshTask.dateTo,
+                    value: " ",
+                    windowDays: currentRefreshTask.windowDays,
+                  })}
+                </div>
+                <div>
+                  {t("场地数：{{siteCount}}，删除：{{deletedRows}}，写入： {{upsertedRows}}", {
+                    siteCount: currentRefreshTask.siteCount,
+                    deletedRows: currentRefreshTask.deletedRows,
+                    upsertedRows: currentRefreshTask.upsertedRows,
+                  })}
+                </div>
+                <div>
+                  {t("创建时间：{{value}}，更新时间： {{value2}}", {
+                    value: formatDateTime(currentRefreshTask.createdAt),
+                    value2: formatDateTime(currentRefreshTask.updatedAt),
+                  })}
+                </div>
+                {currentRefreshTask.startedAt ? (
+                  <div>
+                    {t("开始时间：{{value}} {{value2}}", {
+                      value: formatDateTime(currentRefreshTask.startedAt),
+                      value2: currentRefreshTask.finishedAt
+                        ? t("，完成时间：{{value}}", {
+                            value: formatDateTime(currentRefreshTask.finishedAt),
+                          })
+                        : "",
+                    })}
+                  </div>
+                ) : null}
+                {currentRefreshTask.errorMessage ? (
+                  <div className="text-red-500">
+                    {t("错误信息：{{errorMessage}}", { errorMessage: currentRefreshTask.errorMessage })}
+                  </div>
+                ) : null}
+              </div>
+            }
+          />
+        </div>
+      ) : null}
+
+      {listQuery.isError && (
+        <Alert
+          className="mx-2 mt-4"
+          type="error"
+          showIcon
+          message={(listQuery.error as Error)?.message || t("矿机代理设置列表加载失败")}
+        />
+      )}
+      <Table<SiteAgentBindingRecord>
+        rowKey="key"
+        columns={columns}
+        dataSource={listData.list}
+        loading={listQuery.isLoading || listQuery.isFetching}
+        size="middle"
+        className="custom-table edit-sets mt-9 overflow-hidden rounded-lg shadow-[0_2px_8px_rgba(0,0,0,0.05)]"
+        tableLayout="fixed"
+        scroll={{ x: 1643 + (canConfigure ? ACTION_COLUMN_WIDTH : 0) }}
+        locale={tableLocale}
+        pagination={false}
+      />
+      <div className="mt-4 flex justify-center">
+        <Pagination
+          current={listData.page}
+          pageSize={listData.pageSize}
+          total={listData.total}
+          showSizeChanger
+          pageSizeOptions={[10, 20, 50, 100, 200]}
+          showTotal={(total) => t("共 {{total}} 条记录", { total })}
+          onChange={(page, pageSize) => setQuery((prev) => ({ ...prev, page, pageSize }))}
+        />
       </div>
 
       <Modal
@@ -819,69 +843,69 @@ export default function MiningAgentSettingPage() {
         confirmLoading={submitting}
         destroyOnHidden
         width={760}
+        styles={{ body: { maxHeight: "65vh", overflowY: "auto" } }}
       >
-        <Form form={modalForm} layout="vertical">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Form.Item
-              name="siteCode"
-              label={t("场地编码")}
-              rules={[{ required: true, message: t("请输入场地编码") }]}
-              className="!mb-3"
-            >
-              <Input placeholder={t("请输入场地编码")} />
-            </Form.Item>
-            <Form.Item
-              name="siteName"
-              label={t("场地名称")}
-              rules={[{ required: true, message: t("请输入场地名称") }]}
-              className="!mb-3"
-            >
-              <Input placeholder={t("请输入场地名称")} />
-            </Form.Item>
-            <Form.Item name="agentCode" label={t("代理编码")} className="!mb-3">
-              <Input placeholder={t("请输入代理编码")} />
-            </Form.Item>
-            <Form.Item
-              name="agentName"
-              label={t("代理名称")}
-              rules={[{ required: true, message: t("请输入代理名称") }]}
-              className="!mb-3"
-            >
-              <Input placeholder={t("请输入代理名称")} />
-            </Form.Item>
-          </div>
-
-          <Form.Item name="agentIps" label={t("代理 IP")} className="!mb-3">
-            <Input.TextArea rows={3} placeholder={t("每行或逗号分隔一个 IPv4 或 IPv6 地址")} />
+        <Form
+          form={modalForm}
+          name="agent-binding-editor"
+          layout="vertical"
+          size="middle"
+          className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 [&_.ant-form-item]:!mb-0 [&_.ant-form-item-label]:!pb-1 [&_.ant-form-item-label>label]:!text-xs"
+        >
+          <Form.Item
+            name="siteCode"
+            label={t("场地编码")}
+            rules={[{ required: true, message: t("请输入场地编码") }]}
+          >
+            <Input placeholder={t("请输入场地编码")} />
           </Form.Item>
-
-          <Form.Item name="minerCodeBlacklist" label={t("矿机编号黑名单")} className="!mb-3">
-            <Input.TextArea rows={4} placeholder={t("每行或逗号分隔一个矿机编号")} />
+          <Form.Item
+            name="siteName"
+            label={t("场地名称")}
+            rules={[{ required: true, message: t("请输入场地名称") }]}
+          >
+            <Input placeholder={t("请输入场地名称")} />
           </Form.Item>
-
-          <Form.Item name="minerCodeWhitelist" label={t("矿工号白名单")} className="!mb-3">
-            <Input.TextArea rows={4} placeholder={t("每行或逗号分隔一个矿工号")} />
+          <Form.Item name="agentCode" label={t("代理编码")}>
+            <Input placeholder={t("请输入代理编码")} />
           </Form.Item>
-
-          <Form.Item name="machineTypeBlacklist" label={t("机型黑名单")} className="!mb-0">
-            <Input.TextArea rows={4} placeholder={t("每行或逗号分隔一个机型")} />
-          </Form.Item>
-
-          <Form.Item name="ipRanges" label={t("IP 范围")} className="!mb-0">
-            <Input.TextArea rows={4} placeholder={t("每行或逗号分隔一个 IP 范围")} />
+          <Form.Item
+            name="agentName"
+            label={t("代理名称")}
+            rules={[{ required: true, message: t("请输入代理名称") }]}
+          >
+            <Input placeholder={t("请输入代理名称")} />
           </Form.Item>
 
           <Form.Item
             name="startMinute"
             label={t("启动分钟")}
             rules={[{ type: "integer", min: 0, max: 59, message: t("启动分钟必须是 0 到 59 的整数") }]}
-            className="!mb-3"
           >
             <InputNumber className="!w-full" min={0} max={59} placeholder={t("留空表示未配置，0 表示整点")} />
           </Form.Item>
 
-          <Form.Item name="assetSiteId" label={t("资产场地ID")} className="!mb-0">
+          <Form.Item name="assetSiteId" label={t("资产场地ID")}>
             <InputNumber className="!w-full" min={0} precision={0} placeholder={t("请输入资产场地ID")} />
+          </Form.Item>
+          <Form.Item name="agentIps" label={t("代理 IP")}>
+            <Input.TextArea rows={3} placeholder={t("每行或逗号分隔一个 IPv4 或 IPv6 地址")} />
+          </Form.Item>
+
+          <Form.Item name="minerCodeBlacklist" label={t("矿机编号黑名单")}>
+            <Input.TextArea rows={3} placeholder={t("每行或逗号分隔一个矿机编号")} />
+          </Form.Item>
+
+          <Form.Item name="minerCodeWhitelist" label={t("矿工号白名单")}>
+            <Input.TextArea rows={3} placeholder={t("每行或逗号分隔一个矿工号")} />
+          </Form.Item>
+
+          <Form.Item name="machineTypeBlacklist" label={t("机型黑名单")}>
+            <Input.TextArea rows={3} placeholder={t("每行或逗号分隔一个机型")} />
+          </Form.Item>
+
+          <Form.Item name="ipRanges" label={t("IP 范围")} className="sm:col-span-2">
+            <Input.TextArea rows={3} placeholder={t("每行或逗号分隔一个 IP 范围")} />
           </Form.Item>
         </Form>
       </Modal>

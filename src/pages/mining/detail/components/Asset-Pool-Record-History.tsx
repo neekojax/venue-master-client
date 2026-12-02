@@ -17,6 +17,7 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs, { Dayjs } from "dayjs";
+import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 
 import { t } from "@/locales";
 import {
@@ -27,6 +28,7 @@ import {
   useAssetPoolRecordUpdate,
 } from "@/pages/mining/hook.ts";
 import type { AssetPoolRecord, AssetPoolRecordCreate, AssetPoolRecordUpdate } from "@/pages/mining/type.tsx";
+import { useSubmissionReceipt } from "@/pages/reviews/my-submissions";
 
 type AssetPoolRecordFormValues = {
   start_time: Dayjs;
@@ -118,6 +120,9 @@ function renderSourceTypeTag(value: number | undefined) {
 }
 
 const AssetPoolRecordHistory: React.FC = () => {
+  const { allows } = useOrganizationPermissions();
+  const canManage = allows("asset-pool-record:manage");
+  const showReceipt = useSubmissionReceipt();
   const params = useParams<{ venueId: string; poolId: string }>();
   const venueId = Number(params.venueId);
   const poolId = String(params.poolId);
@@ -171,7 +176,7 @@ const AssetPoolRecordHistory: React.FC = () => {
       asset_record_id: record.asset_record_id,
       end_time: record.end_time ? dayjs(record.end_time) : undefined,
       base_record_id: record.base_record_id,
-      source_type: record.source_type ?? 1,
+      source_type: 2,
     });
   };
 
@@ -211,11 +216,14 @@ const AssetPoolRecordHistory: React.FC = () => {
       };
 
       if (editingRecord) {
-        await updateMutation.mutateAsync({ ...payload, id: editingRecord.id } as AssetPoolRecordUpdate);
-        message.success(t("历史记录更新成功"));
+        const result = await updateMutation.mutateAsync({
+          ...payload,
+          id: editingRecord.id,
+        } as AssetPoolRecordUpdate);
+        showReceipt(result.data.review_id);
       } else {
-        await createMutation.mutateAsync(payload);
-        message.success(t("历史记录创建成功"));
+        const result = await createMutation.mutateAsync(payload);
+        showReceipt(result.data.review_id);
       }
 
       closeModal();
@@ -229,8 +237,8 @@ const AssetPoolRecordHistory: React.FC = () => {
 
   const handleDelete = async (record: AssetPoolRecord) => {
     try {
-      await deleteMutation.mutateAsync(record.id);
-      message.success(t("历史记录删除成功"));
+      const result = await deleteMutation.mutateAsync(record.id);
+      showReceipt(result.data.review_id);
     } catch (e) {
       message.error((e as Error).message || t("删除失败"));
     }
@@ -344,6 +352,7 @@ const AssetPoolRecordHistory: React.FC = () => {
     {
       title: t("操作"),
       key: "action",
+      hidden: !canManage,
       fixed: "right",
       width: 160,
       render: (_: unknown, record) => (
@@ -352,7 +361,7 @@ const AssetPoolRecordHistory: React.FC = () => {
           <Popconfirm
             title={t("确认删除该资产接管历史？")}
             onConfirm={() => void handleDelete(record)}
-            okText={t("删除")}
+            okText={t("提交审核")}
             cancelText={t("取消")}
           >
             <a>{t("删除")}</a>
@@ -374,7 +383,7 @@ const AssetPoolRecordHistory: React.FC = () => {
             {t("展示资产系统同步和手动调整生成的算力变更历史，按开始日期升序显示。")}
           </div>
         </div>
-        <Space wrap>
+        <Space wrap style={{ display: canManage ? undefined : "none" }}>
           <Popconfirm
             title={t("确认按当前资产数据重建该主矿池历史？")}
             onConfirm={() => void handleRebuild()}
@@ -385,7 +394,7 @@ const AssetPoolRecordHistory: React.FC = () => {
               {t("重建历史")}
             </Button>
           </Popconfirm>
-          <Button type="primary" onClick={openCreate}>
+          <Button type="primary" hidden={!canManage} onClick={openCreate}>
             {t("+ 新增历史")}
           </Button>
         </Space>
@@ -413,6 +422,7 @@ const AssetPoolRecordHistory: React.FC = () => {
         title={editingRecord ? t("编辑资产接管历史") : t("新增资产接管历史")}
         open={isModalOpen}
         onOk={() => void handleSubmit()}
+        okText={t("提交审核")}
         onCancel={closeModal}
         confirmLoading={
           createMutation.isPending ||
@@ -510,7 +520,7 @@ const AssetPoolRecordHistory: React.FC = () => {
               name="source_type"
               rules={[{ required: true, message: t("请选择来源类型") }]}
             >
-              <Radio.Group options={SOURCE_TYPE_OPTIONS} />
+              <Radio.Group disabled options={SOURCE_TYPE_OPTIONS} />
             </Form.Item>
             <Form.Item label={t("资产记录ID")} name="asset_record_id" hidden={Number(sourceType ?? 2) === 2}>
               <InputNumber className="w-full" min={0} />

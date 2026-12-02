@@ -1,21 +1,26 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   CopyOutlined,
-  DeleteOutlined,
   EditOutlined,
   ImportOutlined,
   PlusOutlined,
   SearchOutlined,
+  SyncOutlined,
 } from "@ant-design/icons";
-import { Button, Form, Input, InputNumber, message, Modal, Select, Space, Table, Tag } from "antd";
+import type { TableColumnsType } from "antd";
+import { Button, Form, Input, InputNumber, message, Modal, Select, Table, Tag } from "antd";
 import ExcelUpload from "@/components/excel-upload";
+import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 import useAuthRedirect from "@/hooks/useAuthRedirect.ts";
 import { useSelector, useSettingsStore } from "@/stores";
+
+import "./toolbar.css";
 
 import { t } from "@/locales";
 import ResizableHeaderCell from "@/pages/custody-statistics/statistics/components/ResizableHeaderCell";
 import { useMiningPoolList } from "@/pages/mining/hook.ts";
+import { useSubmissionReceipt } from "@/pages/reviews/my-submissions";
 import { uploadVenueExcel } from "@/pages/venue/api.tsx";
 import { useVenueList, useVenueNew, useVenueUpdate } from "@/pages/venue/hook/hook.ts";
 import { VenueInfoParam } from "@/pages/venue/type.tsx";
@@ -36,18 +41,15 @@ interface Venue {
   venue_type: string;
   venue_name: string;
   venue_code: string | null;
-  country: string | null;
   address: string | null;
   latitude?: number | null;
   longitude?: number | null;
-  agent_key: string | null;
   operation_mode: number;
-  hosted_machine: number;
   miner_type: string | null;
   pools: Pool[];
 }
 
-type PoolStatusFilter = number | "待撤场" | "部分租赁" | "全部租赁" | null;
+type PoolStatusFilter = number | "待撤场" | "部分租赁" | "全部租赁";
 
 const VenueManagement: React.FC = () => {
   useAuthRedirect();
@@ -57,28 +59,33 @@ const VenueManagement: React.FC = () => {
     return storedWidth ? Number(storedWidth) || 220 : 220;
   });
 
-  const { data } = useVenueList(poolType);
-  const { data: mainPoolData } = useMiningPoolList(poolType, "主矿池");
-  const { data: backupPoolData } = useMiningPoolList(poolType, "备用矿池");
+  const venuesQuery = useVenueList(poolType);
+  const { data } = venuesQuery;
+  const mainPoolsQuery = useMiningPoolList(poolType, "主矿池");
+  const backupPoolsQuery = useMiningPoolList(poolType, "备用矿池");
   const [excelUploadModalVisible, setExcelUploadModalVisible] = useState(false);
-  // const [data] = useState<any>();
+  const mainPoolData = mainPoolsQuery.data;
+  const backupPoolData = backupPoolsQuery.data;
   const [venues, setVenues] = useState<Venue[]>([]);
-  const [filteredVenues, setFilteredVenues] = useState<Venue[]>([]);
-  // const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [searchText, setSearchText] = useState("");
-  const [countryFilter, setCountryFilter] = useState<string | null>(null);
-  const [operationModeFilter, setOperationModeFilter] = useState<number | null>(null);
-  const [poolStatusFilter, setPoolStatusFilter] = useState<PoolStatusFilter>(null);
+  const [operationModes, setOperationModes] = useState<number[]>([]);
+  const [poolStatuses, setPoolStatuses] = useState<PoolStatusFilter[]>([]);
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [currentVenue, setCurrentVenue] = useState<Venue | null>(null);
   const [form] = Form.useForm();
 
+  const showReceipt = useSubmissionReceipt();
   const newMutation = useVenueNew();
   const updateMutation = useVenueUpdate();
 
-  const [pageSize, setPageSize] = useState(20); // 新增状态管理页大小
+  const [pageSize, setPageSize] = useState(20);
+  const [currentPage, setCurrentPage] = useState(1);
+  const { allows } = useOrganizationPermissions();
+  const canCreate = allows("venue:create");
+  const canEdit = allows("venue:update");
+  const canImport = allows("power-consumption:import");
 
-  // 当获取到数据时更新 venues 和 filteredVenues
+  // 按矿池 ID 把账户的租赁状态补到场地列表。
   useEffect(() => {
     if (data) {
       const leaseInfoByPoolId = new Map<number, Pick<Pool, "account_lease_status" | "leased_power">>(
@@ -97,13 +104,10 @@ const VenueManagement: React.FC = () => {
           venue_type: item.venue_type,
           venue_name: item.venue_name,
           venue_code: item.venue_code,
-          country: item.country,
           address: item.address,
           latitude: item.latitude,
           longitude: item.longitude,
-          agent_key: item.agent_key,
           operation_mode: item.operation_mode ?? 1,
-          hosted_machine: item.hosted_machine,
           miner_type: item.miner_type,
           pools: (item.pools || []).map((pool: Pool) => ({
             ...pool,
@@ -111,57 +115,40 @@ const VenueManagement: React.FC = () => {
           })),
         }));
         setVenues(formattedData);
-        setFilteredVenues(formattedData);
       } else {
         message.error(t("获取场地数据失败: {{message}}", { message: data.data.message }));
       }
     }
   }, [backupPoolData, data, mainPoolData]);
 
-  // 搜索和过滤
-  useEffect(() => {
-    let result = venues;
-    if (searchText) {
-      const q = (searchText || "").toLowerCase();
-      result = result.filter((item) => {
-        const name = String(item.venue_name || "").toLowerCase();
-        const code = String(item.venue_code || "").toLowerCase();
-        const addr = String(item.address || "").toLowerCase();
-        return name.includes(q) || code.includes(q) || addr.includes(q);
-      });
-    }
-    if (countryFilter) {
-      result = result.filter((item) => item.country === countryFilter);
-    }
-    if (operationModeFilter !== null) {
-      result = result.filter((item) => Number(item.operation_mode) === operationModeFilter);
-    }
-    if (poolStatusFilter !== null) {
-      result = result.filter(
-        (item) =>
-          Array.isArray(item.pools) &&
-          item.pools.some((pool) =>
-            typeof poolStatusFilter === "number"
-              ? Number(pool?.status) === poolStatusFilter &&
-                (poolStatusFilter !== 1 ||
-                  !["待撤场", "部分租赁", "部分租赁算力", "全部租赁"].includes(
-                    pool.account_lease_status || "",
-                  ))
-              : pool.account_lease_status === poolStatusFilter ||
-                (poolStatusFilter === "部分租赁" && pool.account_lease_status === "部分租赁算力"),
-          ),
+  const filteredVenues = useMemo(() => {
+    const query = searchText.trim().toLowerCase();
+    return venues.filter((venue) => {
+      const matchesSearch = [venue.venue_name, venue.venue_code, venue.address].some((field) =>
+        String(field ?? "")
+          .toLowerCase()
+          .includes(query),
       );
-    }
-    setFilteredVenues(result);
-  }, [searchText, countryFilter, operationModeFilter, poolStatusFilter, venues]);
+      if (query && !matchesSearch) return false;
+      if (operationModes.length && !operationModes.includes(Number(venue.operation_mode))) return false;
+      if (!poolStatuses.length) return true;
 
-  const handleSearch = (value: string) => {
-    setSearchText(value);
-  };
+      return venue.pools.some((pool) => {
+        const lease = pool.account_lease_status === "部分租赁算力" ? "部分租赁" : pool.account_lease_status;
+        const hasLeaseStatus = lease === "待撤场" || lease === "部分租赁" || lease === "全部租赁";
+        return poolStatuses.some((status) =>
+          typeof status === "string"
+            ? status === lease
+            : Number(pool.status) === status && (status !== 1 || !hasLeaseStatus),
+        );
+      });
+    });
+  }, [venues, searchText, operationModes, poolStatuses]);
 
-  const handleCountryFilter = (value: string) => {
-    setCountryFilter(value || null);
-  };
+  useEffect(() => {
+    const lastPage = Math.max(1, Math.ceil(filteredVenues.length / pageSize));
+    setCurrentPage((page) => Math.min(page, lastPage));
+  }, [filteredVenues.length, pageSize]);
 
   const handleAdd = () => {
     setCurrentVenue(null);
@@ -175,34 +162,6 @@ const VenueManagement: React.FC = () => {
     setIsModalVisible(true);
   };
 
-  const handleDelete = (id: number) => {
-    Modal.confirm({
-      title: t("确认删除"),
-      content: t("确定要删除这个场地吗？"),
-      onOk: () => {
-        setVenues(venues.filter((item) => item.id !== id));
-        message.success(t("删除成功"));
-      },
-    });
-  };
-
-  // const handleBatchDelete = () => {
-  //   if (selectedRowKeys.length === 0) {
-  //     message.warning("请至少选择一项");
-  //     return;
-  //   }
-
-  //   Modal.confirm({
-  //     title: "确认批量删除",
-  //     content: `确定要删除选中的 ${selectedRowKeys.length} 个场地吗？`,
-  //     onOk: () => {
-  //       setVenues(venues.filter((item) => !selectedRowKeys.includes(item.id)));
-  //       setSelectedRowKeys([]);
-  //       message.success("批量删除成功");
-  //     },
-  //   });
-  // };
-
   const handleModalOk = () => {
     form.validateFields().then((values) => {
       // API convention: latitude is longitude; longitude is latitude.
@@ -210,41 +169,37 @@ const VenueManagement: React.FC = () => {
       values.longitude = values.longitude ?? null;
       if (currentVenue) {
         // 编辑
-        const hostedMachineValue = Number(values.hosted_machine);
-        if (isNaN(hostedMachineValue)) {
-          message.error(t("hosted_machine 不是有效的数字"));
-          return; // 或者抛出错误，阻止继续执行
-        }
-        values.hosted_machine = hostedMachineValue;
-        updateMutation.mutate(values, {
-          onSuccess: () => {
-            message.success(t("更新成功"));
+        updateMutation.mutate(
+          { ...values, id: currentVenue.id },
+          {
+            onSuccess: (result) => {
+              showReceipt(result.data.review_id);
+              setIsModalVisible(false);
+            },
+            onError: (error) => {
+              message.error(t("更新失败: {{message}}", { message: error.message }));
+            },
           },
-          onError: (error) => {
-            message.error(t("更新失败: {{message}}", { message: error.message }));
-          },
-        });
+        );
       } else {
         // 新增
         const venueUpdate: VenueInfoParam = {
           id: 0,
           venue_name: values.venue_name,
           venue_code: values.venue_code,
-          country: values.country,
           address: values.address,
           latitude: values.latitude,
           longitude: values.longitude,
-          agent_key: values.agent_key,
           operation_mode: Number(values.operation_mode ?? 1),
-          hosted_machine: Number(values.hosted_machine),
           miner_type: values.miner_type,
         };
 
         newMutation.mutate(
           { poolType, data: venueUpdate },
           {
-            onSuccess: () => {
-              message.success(t("创建成功"));
+            onSuccess: (result) => {
+              showReceipt(result.data.review_id);
+              setIsModalVisible(false);
             },
             onError: (error) => {
               message.error(t("创建失败: {{message}}", { message: error.message }));
@@ -252,7 +207,6 @@ const VenueManagement: React.FC = () => {
           },
         );
       }
-      setIsModalVisible(false);
     });
   };
 
@@ -279,7 +233,7 @@ const VenueManagement: React.FC = () => {
   };
 
   // 表格列定义
-  const columns = [
+  const columns: TableColumnsType<Venue> = [
     {
       title: t("序号"),
       dataIndex: "id",
@@ -444,12 +398,6 @@ const VenueManagement: React.FC = () => {
       sorter: (a: Venue, b: Venue) => (a.venue_code || "").localeCompare(b.venue_code || ""),
     },
     {
-      title: t("所在国家"),
-      dataIndex: "country",
-      width: 90,
-      sorter: (a: Venue, b: Venue) => (a.country || "").localeCompare(b.country || ""),
-    },
-    {
       title: t("经纬度"),
       key: "coordinates",
       width: 200,
@@ -475,44 +423,25 @@ const VenueManagement: React.FC = () => {
         );
       },
     },
-    {
-      title: t("托管机器"),
-      dataIndex: "hosted_machine",
-      width: 100,
-      align: "right" as const,
-      render: (value: number | null | undefined) =>
-        value == null ? "—" : <span className="tabular-nums">{Number(value).toLocaleString()}</span>,
-    },
-    {
+  ];
+  if (canEdit) {
+    columns.push({
       title: t("操作"),
       key: "action",
-      width: 120,
-      fixed: "right" as const,
-      render: (_: any, record: Venue) => (
-        <Space size="middle">
-          <Button
-            type="text"
-            icon={<EditOutlined />}
-            aria-label={t("编辑")}
-            style={{ color: "#1677ff" }}
-            onClick={() => handleEdit(record)}
-          />
-          <Button
-            type="text"
-            danger
-            icon={<DeleteOutlined />}
-            aria-label={t("删除")}
-            onClick={() => handleDelete(record.id)}
-          />
-        </Space>
+      width: 72,
+      align: "center",
+      fixed: "right",
+      render: (_, record) => (
+        <Button
+          type="link"
+          icon={<EditOutlined />}
+          aria-label={t("编辑")}
+          onClick={() => handleEdit(record)}
+        />
       ),
-    },
-  ];
+    });
+  }
 
-  // 获取国家列表
-  const countries = Array.from(
-    new Set(venues.map((item) => (item?.country ? item.country : null)).filter(Boolean)),
-  );
   const showExcelUploadModal = () => {
     setExcelUploadModalVisible(true);
   };
@@ -540,68 +469,52 @@ const VenueManagement: React.FC = () => {
   };
 
   return (
-    <div className="p-6 bg-white rounded-lg shadow-sm">
-      <div className="flex justify-between items-center mb-6 filter-form">
-        <div className="flex space-x-4">
-          <Button
-            type="primary"
-            size="small"
-            icon={<PlusOutlined />}
-            onClick={handleAdd}
-            className="!rounded-button whitespace-nowrap"
-          >
-            {t("新增场地")}
-          </Button>
-          {/* <Button
+    <div className="venue-list min-w-0 rounded-lg bg-white p-4 shadow-sm">
+      <div className="event-log-toolbar event-log-filters venue-list__toolbar mb-4" role="search">
+        <Input
+          size="middle"
+          className="venue-list__search"
+          aria-label={t("搜索场地名称、代码或地址")}
+          placeholder={t("搜索场地名称、代码或地址")}
+          prefix={<SearchOutlined className="text-gray-400" />}
+          allowClear
+          value={searchText}
+          onChange={(e) => {
+            setSearchText(e.target.value);
+            setCurrentPage(1);
+          }}
+        />
+        <div className="venue-list__options">
+          <Select<number[]>
             size="middle"
-            danger
-            icon={<DeleteOutlined />}
-            onClick={handleBatchDelete}
-            style={{ fontSize: 12 }}
-            className="!rounded-button whitespace-nowrap"
-          >
-            批量删除
-          </Button> */}
-        </div>
-        <div className="flex space-x-4">
-          <Input
-            size="small"
-            placeholder={t("搜索场地名称、代码或地址")}
-            prefix={<SearchOutlined />}
-            onChange={(e) => handleSearch(e.target.value)}
-            className="w-64"
-          />
-          <Select
-            size="small"
-            placeholder={t("按国家筛选")}
-            allowClear
-            onChange={handleCountryFilter}
-            className="w-40"
-          >
-            {countries?.map((country) => (
-              <Option key={country} value={country}>
-                {country}
-              </Option>
-            ))}
-          </Select>
-          <Select
-            size="small"
+            className="venue-list__attribute"
+            mode="multiple"
+            maxTagCount="responsive"
+            aria-label={t("场地属性")}
             placeholder={t("场地属性")}
             allowClear
-            value={operationModeFilter}
-            onChange={(value) => setOperationModeFilter(value ?? null)}
-            className="w-32"
+            value={operationModes}
+            onChange={(values) => {
+              setOperationModes(values);
+              setCurrentPage(1);
+            }}
           >
             <Option value={1}>{t("代管")}</Option>
             <Option value={2}>{t("托管")}</Option>
           </Select>
-          <Select
-            size="small"
+          <Select<PoolStatusFilter[]>
+            size="middle"
+            className="venue-list__status"
+            mode="multiple"
+            maxTagCount="responsive"
+            aria-label={t("按状态筛选")}
             placeholder={t("按状态筛选")}
             allowClear
-            value={poolStatusFilter as any}
-            onChange={(v) => setPoolStatusFilter(v ?? null)}
-            className="w-32"
+            value={poolStatuses}
+            onChange={(values) => {
+              setPoolStatuses(values);
+              setCurrentPage(1);
+            }}
           >
             <Option value={1}>
               <span
@@ -652,18 +565,31 @@ const VenueManagement: React.FC = () => {
               <span style={{ color: "#7c3aed" }}>{t("全部租赁")}</span>
             </Option>
           </Select>
-
           <Button
-            type="primary"
-            size="small"
-            // ghost
-            icon={<ImportOutlined />}
-            style={{ marginRight: "15px" }}
-            onClick={showExcelUploadModal}
+            size="middle"
+            icon={<SyncOutlined />}
+            loading={venuesQuery.isFetching || mainPoolsQuery.isFetching || backupPoolsQuery.isFetching}
+            onClick={() =>
+              Promise.all([venuesQuery.refetch(), mainPoolsQuery.refetch(), backupPoolsQuery.refetch()])
+            }
           >
-            {t("导入功耗")}
+            {t("刷新")}
           </Button>
         </div>
+        {(canCreate || canImport) && (
+          <div className="venue-list__actions">
+            {canCreate && (
+              <Button size="middle" type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
+                {t("新增场地")}
+              </Button>
+            )}
+            {canImport && (
+              <Button size="middle" icon={<ImportOutlined />} onClick={showExcelUploadModal}>
+                {t("导入功耗")}
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       <Table
@@ -674,14 +600,12 @@ const VenueManagement: React.FC = () => {
         rowKey="id"
         scroll={{ x: "max-content" }}
         pagination={{
-          pageSize: pageSize, // 使用动态 pageSize
+          current: currentPage,
+          pageSize,
           showSizeChanger: true,
-          onShowSizeChange: (_current, size) => {
-            setPageSize(size); // 更新 pageSize 状态（注意：第2个参数才是 pageSize）
-          },
-          onChange: (_page, size) => {
-            // 兼容某些版本只触发 onChange 的情况
-            if (size && size !== pageSize) setPageSize(size);
+          onChange: (page, size) => {
+            setCurrentPage(size === pageSize ? page : 1);
+            setPageSize(size);
           },
           showQuickJumper: true,
           showTotal: (total) => t("共 {{total}} 条", { total: total }),
@@ -690,7 +614,7 @@ const VenueManagement: React.FC = () => {
 
       <Modal
         title={currentVenue ? t("编辑场地") : t("新增场地")}
-        visible={isModalVisible}
+        open={isModalVisible && (currentVenue ? canEdit : canCreate)}
         onOk={handleModalOk}
         onCancel={handleModalCancel}
         width={600}
@@ -698,8 +622,13 @@ const VenueManagement: React.FC = () => {
           <Button key="back" onClick={handleModalCancel}>
             {t("取消")}
           </Button>,
-          <Button key="submit" type="primary" onClick={handleModalOk}>
-            {t("确定")}
+          <Button
+            key="submit"
+            type="primary"
+            loading={newMutation.isPending || updateMutation.isPending}
+            onClick={handleModalOk}
+          >
+            {t("提交审核")}
           </Button>,
         ]}
       >
@@ -714,24 +643,9 @@ const VenueManagement: React.FC = () => {
           <Form.Item name="venue_code" label={t("场地代码")}>
             <Input placeholder={t("请输入场地代码")} />
           </Form.Item>
-          <Form.Item
-            name="country"
-            label={t("所在国家")}
-            rules={[
-              { required: true, message: t("请输入国家") },
-              { whitespace: true, message: t("国家不能为空") },
-            ]}
-          >
-            <Input placeholder={t("请输入国家")} />
-          </Form.Item>
-          <Form.Item name="hosted_machine" label={t("托管机器")}>
-            <Input type="number" placeholder={t("托管机器")} />
-          </Form.Item>
+
           <Form.Item name="miner_type" label={t("托管机型")}>
             <Input placeholder={t("托管机型")} />
-          </Form.Item>
-          <Form.Item name="agent_key" label={t("场地键值")}>
-            <Input placeholder="agent_key" />
           </Form.Item>
           <Form.Item name="operation_mode" label={t("场地属性")} initialValue={1}>
             <Select>
@@ -760,7 +674,7 @@ const VenueManagement: React.FC = () => {
       {/* Excel上传Modal */}
       <Modal
         title={t("Excel文件导入")}
-        open={excelUploadModalVisible}
+        open={excelUploadModalVisible && canImport}
         onCancel={hideExcelUploadModal}
         footer={null}
         width={600}

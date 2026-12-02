@@ -60,7 +60,6 @@ type ModuleEntry = {
   /** true 时取反：显示不在 apiPaths 中的接口（用于「其余接口」侧） */
   apiPathsExclude?: boolean;
   /** 额外并入 API 列表的权限前缀（如矿池算力合并展示矿池结算的接口） */
-  extraResourcePrefixes?: string[];
 };
 
 export default function PermissionsTab() {
@@ -269,7 +268,6 @@ export default function PermissionsTab() {
         section,
         items,
         // 矿池算力的 API 接口合并展示「矿池结算」的接口
-        extraResourcePrefixes: resource === "mining-pool" ? ["settlement:"] : undefined,
       });
     });
     return result;
@@ -301,8 +299,7 @@ export default function PermissionsTab() {
       const byResource =
         entry.resource === "*"
           ? endpoint.public_mode === "protected" && Boolean(endpoint.permission_key)
-          : endpoint.permission_key.startsWith(`${entry.resource}:`) ||
-            (entry.extraResourcePrefixes ?? []).some((prefix) => endpoint.permission_key.startsWith(prefix));
+          : endpoint.permission_key.startsWith(`${entry.resource}:`);
       // 拆分入口（场地列表/场地详情）按配置的接口路径过滤，普通模块仍按资源前缀整块显示
       const byPaths =
         entry.apiPaths === undefined
@@ -412,6 +409,17 @@ export default function PermissionsTab() {
       width: 130,
       render: (_, row) => {
         if (row.__groupHeader) return null;
+        if (
+          [
+            "report:write",
+            "client-version:read",
+            "client-version:manage",
+            "custody:manage",
+            "venue-environment:manage",
+            "weather:manage",
+          ].includes(row.permission_key)
+        )
+          return <Tag>已停用</Tag>;
         const reserved = reservedKeys.has(row.permission_key);
         return (
           <Space size={0} className="authz-catalog-actions">

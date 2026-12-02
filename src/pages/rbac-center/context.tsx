@@ -7,7 +7,7 @@ export interface AuthzPageContextValue {
   domains: AuthzDomain[];
   roles: AuthzRoleTemplate[];
   permissions: AuthzPermission[];
-  publishSuccess: (version?: number) => void;
+  publishSuccess: (version?: number, reviewId?: number) => void;
   refreshMetadata: () => Promise<void>;
 }
 

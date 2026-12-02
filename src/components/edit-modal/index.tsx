@@ -3,6 +3,7 @@ import { type FormInstance, Modal } from "antd";
 
 type EditModalProps<T> = {
   open: boolean;
+  okText?: string;
   onCreate: (values: T) => Promise<unknown>;
   onCancel: () => void;
   initialValues: T;
@@ -12,6 +13,7 @@ type EditModalProps<T> = {
 
 export default function EditModal<T>({
   open,
+  okText,
   onCreate,
   onCancel,
   initialValues,
@@ -25,6 +27,7 @@ export default function EditModal<T>({
     <Modal
       title={title} // 使用传入的标题
       open={open}
+      okText={okText}
       destroyOnClose
       maskClosable={false}
       onCancel={onCancel}

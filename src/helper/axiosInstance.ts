@@ -56,6 +56,16 @@ axiosInstance.interceptors.request.use(
 // 响应拦截器
 axiosInstance.interceptors.response.use(
   async (response) => {
+    // 服务端在执行业务前要求超管说明用途，补齐原因后只重发一次。
+    if (
+      response.headers["x-privileged-reason-required"] === "1" &&
+      !response.config.headers["X-Privileged-Reason"]
+    ) {
+      const reason = window.prompt("本次操作使用超级管理员权限，请填写使用原因。")?.trim();
+      if (!reason || reason.length > 500) throw new Error("请填写 1 至 500 字的超管使用原因");
+      response.config.headers["X-Privileged-Reason"] = encodeURIComponent(reason);
+      return axiosInstance(response.config);
+    }
     // 如果响应是 blob，直接返回完整 response，保留 headers 等信息用于下载
     if (response.config.responseType === "blob") {
       return response;

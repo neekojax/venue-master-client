@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FaAdn, FaFish } from "react-icons/fa6";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
+  CheckCircleOutlined,
+  ClockCircleOutlined,
   CopyOutlined,
   DeleteOutlined,
   EllipsisOutlined,
@@ -14,6 +16,7 @@ import {
 } from "@ant-design/icons";
 import { CaretDownOutlined, CaretUpOutlined } from "@ant-design/icons";
 import {
+  Alert,
   Button,
   Col,
   DatePicker,
@@ -36,11 +39,14 @@ import ActionButton, { ActionButtonMode } from "@/components/action-button";
 import EditTable from "@/components/edit-table";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import { ROUTE_PATHS } from "@/constants/common";
+import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 import useAuthRedirect from "@/hooks/useAuthRedirect.ts";
 // import PoolSwitcher from "./components/select.tsx";
 import { useSelector, useSettingsStore } from "@/stores";
 import { exportMiningPoolListToExcel } from "@/utils/excel.ts";
 import { getShortenedLink } from "@/utils/short-link.ts";
+
+import { useSubmissionReceipt } from "@/pages/reviews/my-submissions";
 
 const { Option } = Select;
 import ExcelUpload from "@/components/excel-upload";
@@ -182,6 +188,11 @@ export default function MiningSettingPage() {
   useAuthRedirect();
 
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
+  const [params] = useSearchParams();
+  const linkedPoolId = params.get("poolId");
+  const linkedOrganization = params.get("organization");
+  const { allows } = useOrganizationPermissions();
+  const showReceipt = useSubmissionReceipt();
   // const SortIcon = ({ order }: { order: "ascend" | "descend" | null }) => {
   //   if (order === "ascend") {
   //     return <CaretUpOutlined style={{ fontSize: 10, marginLeft: 4 }} />;
@@ -233,13 +244,19 @@ export default function MiningSettingPage() {
     return storedWidth ? Number(storedWidth) || 200 : 200;
   });
 
-  const [poolCategory, setPoolCategoryType] = useState<string>(() => {
+  const [preferredCategory, setPoolCategoryType] = useState<string>(() => {
     // 矿池类别是与后端约定的数据值，必须保持中文，不随界面语言切换
     const saved = localStorage.getItem(`${StoragePrefix}_poolCategory`);
     return saved === "主矿池" || saved === "备用矿池" ? saved : "主矿池";
   });
 
-  const { data: poolsData, isLoading: isLoadingPools } = useMiningPoolList(poolType, poolCategory);
+  const linkedCategory = params.get("poolCategory") === "备用矿池" ? "备用矿池" : "主矿池";
+  const poolCategory = linkedPoolId === null ? preferredCategory : linkedCategory;
+  const {
+    data: poolsData,
+    isLoading: isLoadingPools,
+    isError: poolsFailed,
+  } = useMiningPoolList(poolType, poolCategory);
   const [isAssetBindModalOpen, setIsAssetBindModalOpen] = useState(false);
   const [assetBindingRow, setAssetBindingRow] = useState<MiningPoolTableRow | null>(null);
   const [selectedAssetSiteId, setSelectedAssetSiteId] = useState<number | undefined>();
@@ -249,42 +266,16 @@ export default function MiningSettingPage() {
   const assetSiteMappingMutation = useAssetSiteInfoUpdateMapping();
   const assetPoolRecordRebuildMutation = useAssetPoolRecordRebuild();
 
-  const [columns, setColumns] = useState<any>([]);
   const [tableData, setTableData] = useState<any>([]);
   const [showCollectionOnly, setShowCollectionOnly] = useState(() => {
     // 初始化时从 localStorage 取值
     return localStorage.getItem("showCollectionOnly") === "true";
   });
-  const [permissionIds, setPermissionIds] = useState<string>(localStorage.getItem("permission_ids") || "");
 
   // 当值变化时写入 localStorage
   useEffect(() => {
     localStorage.setItem("showCollectionOnly", String(showCollectionOnly));
   }, [showCollectionOnly]);
-
-  useEffect(() => {
-    const updatePermissionIds = () => {
-      setPermissionIds(localStorage.getItem("permission_ids") || "");
-    };
-
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === "permission_ids") {
-        updatePermissionIds();
-      }
-    };
-
-    const onPermissionUpdated = () => {
-      updatePermissionIds();
-    };
-
-    window.addEventListener("storage", onStorage);
-    window.addEventListener("permission_ids_updated", onPermissionUpdated as EventListener);
-
-    return () => {
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener("permission_ids_updated", onPermissionUpdated as EventListener);
-    };
-  }, []);
 
   const newMutation = useMiningPoolNew();
   const updateMutation = useMiningPoolUpdate();
@@ -310,11 +301,6 @@ export default function MiningSettingPage() {
     () => assetSiteInfoData?.data?.list ?? [],
     [assetSiteInfoData],
   );
-  const isSuperAdmin = permissionIds
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean)
-    .includes("system-super-admin");
   const currentBoundAssetSite = assetBindingRow
     ? assetSiteList.find(
         (item) =>
@@ -370,18 +356,18 @@ export default function MiningSettingPage() {
     link?: string;
   };
 
-  const handleOk = () => {
-    form.validateFields().then((values: MiningPoolUpdate) => {
-      if (currentRow) {
-        const updatedData: MiningPoolUpdate = {
-          ...values,
-          id: currentRow.id,
-        };
-        handleSave(editableKey, updatedData);
-        setIsModalOpen(false);
-        form.resetFields();
+  const handleOk = async () => {
+    try {
+      const values = await form.validateFields();
+      if (!currentRow) return;
+      await handleSave(editableKey, { ...values, id: currentRow.id });
+      setIsModalOpen(false);
+      form.resetFields();
+    } catch (error) {
+      if (!(error as { errorFields?: unknown[] }).errorFields) {
+        message.error(t("更新失败: {{message}}", { message: (error as Error).message }));
       }
-    });
+    }
   };
   // const filteredData = tableData
   //   .filter((item) => {
@@ -456,19 +442,16 @@ export default function MiningSettingPage() {
   );
 
   const handleDelete = useCallback(
-    (recordId: number): Promise<void> => {
-      return new Promise(() => {
-        deleteMutation.mutate(recordId, {
-          onSuccess: () => {
-            message.success(t("删除记录成功"));
-          },
-          onError: (error) => {
-            message.error(t("删除记录失败: {{message}}", { message: error.message }));
-          },
-        });
-      });
+    async (recordId: number): Promise<void> => {
+      try {
+        const result = await deleteMutation.mutateAsync(recordId);
+        showReceipt(result.data.review_id);
+      } catch (error) {
+        message.error(t("删除记录失败: {{message}}", { message: (error as Error).message }));
+        throw error;
+      }
     },
-    [deleteMutation],
+    [deleteMutation, showReceipt],
   );
 
   const handleAssetSiteBind = async () => {
@@ -552,6 +535,7 @@ export default function MiningSettingPage() {
             hosted_machine: any;
             status: any;
             pool_category: any;
+            pool_type: string;
             operation_mode: any;
             theoretical_hashrate: any;
             is_overclocked: any;
@@ -589,6 +573,7 @@ export default function MiningSettingPage() {
             hosted_machine: item.hosted_machine,
             status: item.status,
             pool_category: item.pool_category,
+            pool_type: item.pool_type,
             // operation_mode 属于场地信息；兼容后端平铺返回该字段的情况。
             operation_mode: Number(item.venue_info?.operation_mode ?? item.operation_mode ?? 1),
             theoretical_hashrate: item.theoretical_hashrate,
@@ -621,9 +606,15 @@ export default function MiningSettingPage() {
     }
   }, [assetSiteList, poolsData, currentRow, editableKey]);
 
-  // 表头定义
-  useEffect(() => {
-    setColumns([
+  const canEdit = allows("mining-account:update");
+  const isMainCategory = poolCategory === "主矿池";
+  const canDelete = isMainCategory && allows("mining-account:delete");
+  const canBindAssetSite = isMainCategory && allows("asset-site:manage");
+  const canRebuildHistory = isMainCategory && allows("asset-pool-record:manage");
+  const showAssetActions = canBindAssetSite || canRebuildHistory;
+
+  const columns = useMemo(
+    () => [
       {
         // title: "序号", // 使用英文标题
         dataIndex: "serialNumber",
@@ -953,44 +944,42 @@ export default function MiningSettingPage() {
         },
       },
       {
-        title: headerTitle(t("资产接管")),
+        title: headerTitle(`${t("资产接管")} / ${t("生效时间")}`),
         dataIndex: "asset_switch_enabled",
         key: "asset_switch_enabled",
-        width: 110,
-        render: (value: number | undefined) => {
-          if (Number(value) === 1) {
-            return <Tag color="blue">{t("已开启")}</Tag>;
-          }
-          return <span>-</span>;
-        },
-      },
-      {
-        title: headerTitle(t("生效时间")),
-        dataIndex: "asset_switch_at",
-        key: "asset_switch_at",
-        width: 210,
-        render: (value: string | undefined, record: MiningPoolTableRow) => {
-          if (Number(record.asset_switch_enabled) !== 1) {
-            return <span>-</span>;
-          }
-          if (!value) {
-            return <Tag color="default">{t("未设置")}</Tag>;
-          }
-          const effectiveAt = dayjs(value);
-          if (!effectiveAt.isValid()) {
-            return <span>{value}</span>;
-          }
+        width: 160,
+        render: (enabled: number | undefined, record: MiningPoolTableRow) => {
+          if (Number(enabled) !== 1) return <span>-</span>;
 
-          const isEffective = effectiveAt.isBefore(dayjs()) || effectiveAt.isSame(dayjs());
+          const value = record.asset_switch_at;
+          const effectiveAt = value ? dayjs(value) : null;
+          const validTime = effectiveAt !== null && effectiveAt.isValid();
+          const effective = validTime && !effectiveAt.isAfter(dayjs());
+          const timeText = validTime ? effectiveAt.format("YYYY-MM-DD HH:mm:ss") : value || t("未设置");
+          const status = validTime ? (effective ? t("已生效") : t("待生效")) : t("已开启");
+          const description = validTime
+            ? `${t("已开启")} · ${status} · ${timeText}`
+            : `${status} · ${timeText}`;
           return (
-            <div className="flex flex-col leading-[1.3]">
-              <span style={{ color: isEffective ? "#16a34a" : "#d97706", fontWeight: 500 }}>
-                {effectiveAt.format("YYYY-MM-DD HH:mm:ss")}
+            <Tooltip title={description} trigger={["hover", "focus"]}>
+              <span tabIndex={0} className="flex min-w-0 items-center gap-1 whitespace-nowrap text-xs">
+                {validTime ? (
+                  <>
+                    {effective ? (
+                      <CheckCircleOutlined aria-hidden className="shrink-0 text-green-700" />
+                    ) : (
+                      <ClockCircleOutlined aria-hidden className="shrink-0 text-amber-700" />
+                    )}
+                    <span className="sr-only">{status}</span>
+                  </>
+                ) : (
+                  <Tag color="blue" className="!m-0">
+                    {status}
+                  </Tag>
+                )}
+                <span className="truncate tabular-nums text-slate-600">{timeText}</span>
               </span>
-              <span style={{ color: isEffective ? "#16a34a" : "#d97706", fontSize: 12 }}>
-                {isEffective ? t("已生效") : t("待生效")}
-              </span>
-            </div>
+            </Tooltip>
           );
         },
       },
@@ -1043,6 +1032,7 @@ export default function MiningSettingPage() {
         title: headerTitle(t("操作")),
         valueType: "option1",
         key: "operation",
+        hideInTable: !(canEdit || canDelete || showAssetActions),
         width: 150,
         render: (_text: any, record: MiningPoolTableRow) => {
           const isBound = Boolean(record.asset_site_bound);
@@ -1050,55 +1040,48 @@ export default function MiningSettingPage() {
 
           return (
             <div className="flex items-center gap-2">
-              <Tooltip title={t("编辑")}>
-                <Button
-                  type="text"
-                  size="small"
-                  aria-label={t("编辑")}
-                  icon={<FormOutlined />}
-                  onClick={() => showModal(record)}
-                />
-              </Tooltip>
-              <Tooltip title={t("删除")}>
-                <Button
-                  type="text"
-                  size="small"
-                  danger
-                  aria-label={t("删除")}
-                  icon={<DeleteOutlined />}
-                  onClick={() =>
-                    Modal.confirm({
-                      title: t("确认删除此记录吗？"),
-                      okText: t("删除"),
-                      cancelText: t("取消"),
-                      okButtonProps: { danger: true },
-                      onOk: () => handleDelete(record.key),
-                    })
-                  }
-                />
-              </Tooltip>
-              {isSuperAdmin && (
+              {canEdit && (
+                <Tooltip title={t("编辑")}>
+                  <Button
+                    type="text"
+                    size="small"
+                    aria-label={t("编辑")}
+                    icon={<FormOutlined />}
+                    onClick={() => showModal(record)}
+                  />
+                </Tooltip>
+              )}
+              {canDelete && isMainPool && (
+                <Tooltip title={t("删除")}>
+                  <Button
+                    type="text"
+                    size="small"
+                    danger
+                    aria-label={t("删除")}
+                    icon={<DeleteOutlined />}
+                    onClick={() =>
+                      Modal.confirm({
+                        title: t("确认删除此记录吗？"),
+                        okText: t("提交审核"),
+                        cancelText: t("取消"),
+                        okButtonProps: { danger: true },
+                        onOk: () => handleDelete(record.key),
+                      })
+                    }
+                  />
+                </Tooltip>
+              )}
+              {showAssetActions && isMainPool && (
                 <Dropdown
                   trigger={["click"]}
                   menu={{
                     items: [
                       {
                         key: "bind",
+                        disabled: !canBindAssetSite,
                         label: (
-                          <Tooltip
-                            title={
-                              !isMainPool
-                                ? t("仅主矿池支持绑定")
-                                : isBound
-                                  ? t("已绑定资产系统场地")
-                                  : t("当前未绑定资产系统场地")
-                            }
-                          >
-                            <span
-                              style={{ color: !isMainPool ? "#94a3b8" : isBound ? "#16a34a" : "#d97706" }}
-                            >
-                              {t("资产绑定")}
-                            </span>
+                          <Tooltip title={isBound ? t("已绑定资产系统场地") : t("当前未绑定资产系统场地")}>
+                            <span style={{ color: isBound ? "#16a34a" : "#d97706" }}>{t("资产绑定")}</span>
                           </Tooltip>
                         ),
                         icon: <LinkOutlined />,
@@ -1107,7 +1090,7 @@ export default function MiningSettingPage() {
                         key: "rebuild",
                         label: t("重建历史"),
                         icon: <RedoOutlined />,
-                        disabled: !isMainPool || assetPoolRecordRebuildMutation.isPending,
+                        disabled: !canRebuildHistory || assetPoolRecordRebuildMutation.isPending,
                       },
                     ],
                     onClick: ({ key }) => {
@@ -1154,16 +1137,21 @@ export default function MiningSettingPage() {
         //   </Popconfirm>,
         // ],
       },
-    ]);
-  }, [
-    assetPoolRecordRebuildMutation.isPending,
-    handleDelete,
-    handleRebuildAssetHistory,
-    hashrateSortOrder,
-    isSuperAdmin,
-    rebuildingPoolId,
-    venueNameColumnWidth,
-  ]);
+    ],
+    [
+      canEdit,
+      canDelete,
+      canBindAssetSite,
+      canRebuildHistory,
+      showAssetActions,
+      assetPoolRecordRebuildMutation.isPending,
+      handleDelete,
+      handleRebuildAssetHistory,
+      hashrateSortOrder,
+      rebuildingPoolId,
+      venueNameColumnWidth,
+    ],
+  );
 
   // Loading 状态
   if (isLoadingPools) {
@@ -1183,8 +1171,8 @@ export default function MiningSettingPage() {
     };
     setIsLoadingNewPool(true); // 开始加载
     newMutation.mutate(payload, {
-      onSuccess: () => {
-        message.success(t("添加成功"));
+      onSuccess: (result) => {
+        showReceipt(result.data.review_id);
         setIsLoadingNewPool(false); // 请求成功，停止加载
       },
       onError: (error) => {
@@ -1194,7 +1182,7 @@ export default function MiningSettingPage() {
     });
   };
 
-  const handleSave = (rowKey: number, data: { [x: string]: any }): Promise<void> => {
+  const handleSave = async (rowKey: number, data: { [x: string]: any }): Promise<void> => {
     const miningPoolUpdate: MiningPoolUpdate = {
       id: rowKey as number, // 假设 rowKey 是 RecordID
       venue_id: data.venue_id,
@@ -1217,16 +1205,8 @@ export default function MiningSettingPage() {
       link: data.link,
     };
 
-    return new Promise(() => {
-      updateMutation.mutate(miningPoolUpdate, {
-        onSuccess: () => {
-          message.success(t("更新成功"));
-        },
-        onError: (error) => {
-          message.error(t("更新失败: {{message}}", { message: error.message }));
-        },
-      });
-    });
+    const result = await updateMutation.mutateAsync(miningPoolUpdate);
+    showReceipt(result.data.review_id);
   };
 
   const handlePoolCategoryChange = (e: any) => {
@@ -1305,6 +1285,15 @@ export default function MiningSettingPage() {
   // 根据搜索词过滤数据
   const filteredData = tableData
     .filter((item: { [key: string]: any }) => {
+      // 审核入口只展示当前组织的目标行，自选和普通列表筛选仍保留给用户返回时使用。
+      if (linkedPoolId !== null) {
+        return (
+          linkedOrganization === poolType &&
+          item.pool_type === poolType &&
+          item.pool_category === poolCategory &&
+          String(item.pool_id) === linkedPoolId
+        );
+      }
       // 1️⃣ 搜索词过滤
       const search = (searchTerm || "").trim().toLowerCase();
       const matchesSearch =
@@ -1362,169 +1351,189 @@ export default function MiningSettingPage() {
         style={{ background: "#fff", color: "grey", borderRadius: "0.5rem", padding: "20px 0px" }}
         className="longdataTable [&_.ant-table-tbody>tr>td.ant-table-cell]:!py-2"
       >
-        <Row style={{ marginLeft: "8px", marginRight: "8px" }}>
-          <Col span={24}>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                flexWrap: "nowrap",
-                gap: 12,
-                overflowX: "auto",
-                marginBottom: 16,
-                color: "#000",
-                padding: "0 2px",
-              }}
-            >
-              <span style={{ flexShrink: 0 }}>
-                <Switch size="small" checked={showCollectionOnly} onChange={setShowCollectionOnly} />{" "}
-                {t("我的自选")}{" "}
-              </span>
-              <Radio.Group
-                size="small"
-                onChange={handlePoolCategoryChange}
-                value={poolCategory}
-                style={{ flexShrink: 0, fontSize: "13px" }}
-              >
-                <Radio.Button value="主矿池" style={{ fontSize: "12px" }}>
-                  {t("主矿池")}
-                </Radio.Button>
-                <Radio.Button value="备用矿池" style={{ fontSize: "12px" }}>
-                  {t("备用矿池")}
-                </Radio.Button>
-              </Radio.Group>
-
-              <span style={{ display: "inline-flex", flexShrink: 0 }}>
-                <ActionButton
-                  label={t("添加矿池")}
-                  size="small"
-                  // @ts-ignore
-                  initialValues={emptyData}
-                  onSubmit={handleNewMiningPool}
-                  FormComponent={EditForm}
-                  mode={ActionButtonMode.ADD}
-                />
-              </span>
+        {linkedPoolId !== null ? (
+          <div className="mx-3 mb-4 flex items-center gap-3">
+            <span>
+              {t("申请关联账户")} · {t(poolCategory)}
+            </span>
+            <Link to={ROUTE_PATHS.miningSetting} replace>
+              {t("查看全部账户")}
+            </Link>
+          </div>
+        ) : (
+          <Row style={{ marginLeft: "8px", marginRight: "8px" }}>
+            <Col span={24}>
               <div
                 style={{
                   display: "flex",
                   alignItems: "center",
-                  flexShrink: 0,
+                  flexWrap: "nowrap",
                   gap: 12,
-                  marginLeft: "auto",
+                  overflowX: "auto",
+                  marginBottom: 16,
+                  color: "#000",
+                  padding: "0 2px",
                 }}
               >
-                <Input
-                  prefix={<SearchOutlined style={{ color: "rgba(0, 0, 0, 0.25)" }} size={18} />}
-                  placeholder={t("筛选场地和子账户")}
-                  value={searchTerm}
-                  size="middle"
-                  onChange={handleSearch}
-                  style={{ flexShrink: 0, width: 220, fontSize: "12px" }}
-                  className="text-sm"
-                />
-                <Select
-                  size="middle"
-                  className="small-select"
-                  placeholder={t("筛选状态")}
-                  allowClear
-                  value={statusFilter}
-                  onChange={handleStatusFilterChange}
-                  dropdownClassName="small-select-dropdown"
-                  style={{ flexShrink: 0, width: 120, fontSize: "12px", textAlign: "left" }}
+                <span style={{ flexShrink: 0 }}>
+                  <Switch size="small" checked={showCollectionOnly} onChange={setShowCollectionOnly} />{" "}
+                  {t("我的自选")}{" "}
+                </span>
+                <Radio.Group
+                  size="small"
+                  onChange={handlePoolCategoryChange}
+                  value={poolCategory}
+                  style={{ flexShrink: 0, fontSize: "13px" }}
                 >
-                  <Option value={1} style={{ fontSize: "12px", textAlign: "left" }}>
-                    <span className="status-dot status-active" />
-                    <span>{t("活跃")}</span>
-                  </Option>
-                  <Option value={0} style={{ fontSize: "12px", textAlign: "left" }}>
-                    <span className="status-dot status-removed" />
-                    <span>{t("关机")}</span>
-                  </Option>
-                  <Option value={2} style={{ fontSize: "12px", textAlign: "left" }}>
-                    <span className="status-dot status-offline " />
-                    <span>{t("已撤场")}</span>
-                  </Option>
-                  <Option value={3} style={{ fontSize: "12px", textAlign: "left" }}>
-                    <span className="status-dot status-active" />
-                    <span>{t("入库")}</span>
-                  </Option>
-                  <Option
-                    value={LEASE_STATUS_PENDING_REMOVAL}
-                    style={{ fontSize: "12px", textAlign: "left" }}
+                  <Radio.Button value="主矿池" style={{ fontSize: "12px" }}>
+                    {t("主矿池")}
+                  </Radio.Button>
+                  <Radio.Button value="备用矿池" style={{ fontSize: "12px" }}>
+                    {t("备用矿池")}
+                  </Radio.Button>
+                </Radio.Group>
+
+                <span style={{ display: "inline-flex", flexShrink: 0 }}>
+                  {allows("mining-account:create") && (
+                    <ActionButton
+                      label={t("添加矿池")}
+                      okText={t("提交审核")}
+                      size="small"
+                      // @ts-ignore
+                      initialValues={emptyData}
+                      onSubmit={handleNewMiningPool}
+                      FormComponent={EditForm}
+                      mode={ActionButtonMode.ADD}
+                    />
+                  )}
+                </span>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    flexShrink: 0,
+                    gap: 12,
+                    marginLeft: "auto",
+                  }}
+                >
+                  <Input
+                    prefix={<SearchOutlined style={{ color: "rgba(0, 0, 0, 0.25)" }} size={18} />}
+                    placeholder={t("筛选场地和子账户")}
+                    value={searchTerm}
+                    size="middle"
+                    onChange={handleSearch}
+                    style={{ flexShrink: 0, width: 220, fontSize: "12px" }}
+                    className="text-sm"
+                  />
+                  <Select
+                    size="middle"
+                    className="small-select"
+                    placeholder={t("筛选状态")}
+                    allowClear
+                    value={statusFilter}
+                    onChange={handleStatusFilterChange}
+                    dropdownClassName="small-select-dropdown"
+                    style={{ flexShrink: 0, width: 120, fontSize: "12px", textAlign: "left" }}
                   >
-                    <span style={{ color: LEASE_STATUS_COLOR_MAP[LEASE_STATUS_PENDING_REMOVAL] }}>
-                      {t("待撤场")}
-                    </span>
-                  </Option>
-                  <Option value={LEASE_STATUS_PARTIAL} style={{ fontSize: "12px", textAlign: "left" }}>
-                    <span style={{ color: LEASE_STATUS_COLOR_MAP[LEASE_STATUS_PARTIAL] }}>
-                      {t("部分租赁")}
-                    </span>
-                  </Option>
-                  <Option value={LEASE_STATUS_FULL} style={{ fontSize: "12px", textAlign: "left" }}>
-                    <span style={{ color: LEASE_STATUS_COLOR_MAP[LEASE_STATUS_FULL] }}>{t("全部租赁")}</span>
-                  </Option>
-                  <Option value={ASSET_SWITCH_ENABLED_FILTER} style={{ fontSize: "12px", textAlign: "left" }}>
-                    <span style={{ color: "#2563eb" }}>{t("资产接管已开启")}</span>
-                  </Option>
-                </Select>
-                <Select
-                  size="middle"
-                  className="small-select"
-                  placeholder={t("场地属性")}
-                  allowClear
-                  value={operationModeFilter}
-                  onChange={(value) => setOperationModeFilter(value ?? null)}
-                  dropdownClassName="small-select-dropdown"
-                  style={{ flexShrink: 0, width: 120, fontSize: "12px", textAlign: "left" }}
-                >
-                  <Option value={1}>{t("代管")}</Option>
-                  <Option value={2}>{t("托管")}</Option>
-                </Select>
-                <Select
-                  size="middle"
-                  className="small-select"
-                  placeholder={t("子账户属性")}
-                  allowClear
-                  value={ownerTypeFilter}
-                  onChange={(value) => setOwnerTypeFilter(value ?? null)}
-                  dropdownClassName="small-select-dropdown"
-                  style={{ flexShrink: 0, width: 130, fontSize: "12px", textAlign: "left" }}
-                >
-                  <Option value={0}>{t("自营")}</Option>
-                  <Option value={1}>{t("客户")}</Option>
-                  <Option value={2}>{t("合资")}</Option>
-                </Select>
+                    <Option value={1} style={{ fontSize: "12px", textAlign: "left" }}>
+                      <span className="status-dot status-active" />
+                      <span>{t("活跃")}</span>
+                    </Option>
+                    <Option value={0} style={{ fontSize: "12px", textAlign: "left" }}>
+                      <span className="status-dot status-removed" />
+                      <span>{t("关机")}</span>
+                    </Option>
+                    <Option value={2} style={{ fontSize: "12px", textAlign: "left" }}>
+                      <span className="status-dot status-offline " />
+                      <span>{t("已撤场")}</span>
+                    </Option>
+                    <Option value={3} style={{ fontSize: "12px", textAlign: "left" }}>
+                      <span className="status-dot status-active" />
+                      <span>{t("入库")}</span>
+                    </Option>
+                    <Option
+                      value={LEASE_STATUS_PENDING_REMOVAL}
+                      style={{ fontSize: "12px", textAlign: "left" }}
+                    >
+                      <span style={{ color: LEASE_STATUS_COLOR_MAP[LEASE_STATUS_PENDING_REMOVAL] }}>
+                        {t("待撤场")}
+                      </span>
+                    </Option>
+                    <Option value={LEASE_STATUS_PARTIAL} style={{ fontSize: "12px", textAlign: "left" }}>
+                      <span style={{ color: LEASE_STATUS_COLOR_MAP[LEASE_STATUS_PARTIAL] }}>
+                        {t("部分租赁")}
+                      </span>
+                    </Option>
+                    <Option value={LEASE_STATUS_FULL} style={{ fontSize: "12px", textAlign: "left" }}>
+                      <span style={{ color: LEASE_STATUS_COLOR_MAP[LEASE_STATUS_FULL] }}>
+                        {t("全部租赁")}
+                      </span>
+                    </Option>
+                    <Option
+                      value={ASSET_SWITCH_ENABLED_FILTER}
+                      style={{ fontSize: "12px", textAlign: "left" }}
+                    >
+                      <span style={{ color: "#2563eb" }}>{t("资产接管已开启")}</span>
+                    </Option>
+                  </Select>
+                  <Select
+                    size="middle"
+                    className="small-select"
+                    placeholder={t("场地属性")}
+                    allowClear
+                    value={operationModeFilter}
+                    onChange={(value) => setOperationModeFilter(value ?? null)}
+                    dropdownClassName="small-select-dropdown"
+                    style={{ flexShrink: 0, width: 120, fontSize: "12px", textAlign: "left" }}
+                  >
+                    <Option value={1}>{t("代管")}</Option>
+                    <Option value={2}>{t("托管")}</Option>
+                  </Select>
+                  <Select
+                    size="middle"
+                    className="small-select"
+                    placeholder={t("子账户属性")}
+                    allowClear
+                    value={ownerTypeFilter}
+                    onChange={(value) => setOwnerTypeFilter(value ?? null)}
+                    dropdownClassName="small-select-dropdown"
+                    style={{ flexShrink: 0, width: 130, fontSize: "12px", textAlign: "left" }}
+                  >
+                    <Option value={0}>{t("自营")}</Option>
+                    <Option value={1}>{t("客户")}</Option>
+                    <Option value={2}>{t("合资")}</Option>
+                  </Select>
 
-                <Button
-                  type="primary"
-                  size="small"
-                  // ghost
-                  icon={<ImportOutlined />}
-                  style={{ flexShrink: 0 }}
-                  onClick={showExcelUploadModal}
-                >
-                  {t("导入托管信息")}
-                </Button>
+                  <Button
+                    type="primary"
+                    size="small"
+                    // ghost
+                    icon={<ImportOutlined />}
+                    style={{ flexShrink: 0 }}
+                    hidden={!allows("hosting-record:manage")}
+                    onClick={showExcelUploadModal}
+                  >
+                    {t("导入托管信息")}
+                  </Button>
 
-                <Button
-                  type="primary"
-                  // icon={<DownloadOutlined />}
-                  icon={<ExportOutlined />}
-                  // size="middle"
-                  // ghost
-                  size="small"
-                  className={"exportButton"}
-                  style={{ flexShrink: 0, color: "#fff" }}
-                  onClick={onDownload}
-                >
-                  {t("导出")}
-                </Button>
+                  <Button
+                    type="primary"
+                    // icon={<DownloadOutlined />}
+                    icon={<ExportOutlined />}
+                    // size="middle"
+                    // ghost
+                    size="small"
+                    className={"exportButton"}
+                    style={{ flexShrink: 0, color: "#fff" }}
+                    onClick={onDownload}
+                  >
+                    {t("导出")}
+                  </Button>
+                </div>
               </div>
-            </div>
-          </Col>
-        </Row>
+            </Col>
+          </Row>
+        )}
 
         {/* 覆盖在 EditTable 上方的 Spin */}
         {isLoadingNewPool && (
@@ -1541,8 +1550,13 @@ export default function MiningSettingPage() {
           />
         )}
 
-        {isLoadingPools ? (
-          <Spin style={{ marginTop: 20 }} />
+        {linkedPoolId !== null && linkedOrganization !== poolType ? (
+          <Alert type="info" showIcon message={t("请切换到申请所属组织后查看账户")} />
+        ) : linkedPoolId !== null && poolsFailed ? (
+          <Alert type="error" showIcon message={t("账户列表加载失败")} />
+        ) : linkedPoolId !== null &&
+          !poolsData?.data?.some((pool: { id: number }) => String(pool.id) === linkedPoolId) ? (
+          <Alert type="info" showIcon message={t("当前账户列表中找不到此账户")} />
         ) : (
           <EditTable
             tableData={filteredData}
@@ -1708,6 +1722,8 @@ export default function MiningSettingPage() {
           closable={{ "aria-label": "Custom Close Button" }}
           open={isModalOpen}
           onOk={handleOk}
+          okText={t("提交审核")}
+          confirmLoading={updateMutation.isPending}
           onCancel={handleCancel}
         >
           <Form

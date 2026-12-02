@@ -40,6 +40,7 @@ import dayjs from "dayjs";
 import isBetween from "dayjs/plugin/isBetween"; // 引入 isBetween 插件
 import { EventLogParam } from "../../type";
 import { ROUTE_PATHS } from "@/constants/common";
+import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 import { useSelector, useSettingsStore } from "@/stores"; // 根据实际路径调整
 import { exportEventLogsToExcel } from "@/utils/excel";
 
@@ -165,7 +166,6 @@ const App: React.FC<{ storageKey: string }> = ({ storageKey }) => {
   const [savedFilters] = useState(() => readEventFilters(storageKey));
   const [showFavoriteOnly, setShowFavoriteOnly] = useState(savedFilters.showFavoriteOnly ?? false);
   const [isModalVisible, setIsModalVisible] = useState(false);
-  const [selectedRowKeys] = useState<React.Key[]>([]);
   const [form] = Form.useForm();
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
   // 模态框内子账户联动（按场地ID）
@@ -191,6 +191,7 @@ const App: React.FC<{ storageKey: string }> = ({ storageKey }) => {
   const { data: venueList } = useVenueList(poolType);
   const newMutation = useEventNew();
   const updateMutation = useEventUpdate();
+  const { allows } = useOrganizationPermissions();
   const deleteMutation = useDeleteUpdate();
   const [selectedDurationType, setSelectedDurationType] = useState<string[]>(
     savedFilters.selectedDurationType ?? [],
@@ -627,7 +628,7 @@ const App: React.FC<{ storageKey: string }> = ({ storageKey }) => {
               items: [
                 { key: "edit", label: t("编辑"), icon: <EditOutlined /> },
                 { key: "delete", label: t("删除"), icon: <DeleteOutlined />, danger: true },
-              ],
+              ].filter((item) => allows(item.key === "edit" ? "event:update" : "event:delete")),
               onClick: ({ key }) => {
                 if (key === "edit") {
                   handleEdit(record);
@@ -646,6 +647,7 @@ const App: React.FC<{ storageKey: string }> = ({ storageKey }) => {
             <Button
               type="text"
               size="small"
+              hidden={!allows("event:update") && !allows("event:delete")}
               aria-label={t("更多操作")}
               icon={<EllipsisOutlined style={{ fontSize: 20 }} />}
               className="!text-blue-500"
@@ -1019,23 +1021,13 @@ const App: React.FC<{ storageKey: string }> = ({ storageKey }) => {
               <Button
                 type="primary"
                 icon={<PlusOutlined />}
+                hidden={!allows("event:create")}
                 onClick={handleAdd}
                 size="middle"
                 className="!rounded-button"
               >
                 {t("新增事件")}
               </Button>
-
-              {selectedRowKeys.length > 0 && (
-                <Button
-                  danger
-                  icon={<DeleteOutlined />}
-                  onClick={() => message.success(t("批量删除成功"))}
-                  className="!rounded-button"
-                >
-                  {t("批量删除")}
-                </Button>
-              )}
               {/* <Button
                 icon={<DownloadOutlined />}
                 size="middle"

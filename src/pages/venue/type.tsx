@@ -2,13 +2,13 @@ export type VenueInfoParam = {
   id: number;
   venue_name: string;
   venue_code: string;
-  country: string;
+  country?: string;
   address: string;
   latitude?: number | null;
   longitude?: number | null;
-  agent_key: string;
+  agent_key?: string;
   operation_mode: number;
-  hosted_machine: number;
+  hosted_machine?: number;
   miner_type: string;
 };
 
