@@ -7,14 +7,14 @@ export type MiningPool = {
   pool_type: string;
   country: string;
   owner_type: number;
+  heat_diss_mode: 0 | 1 | 2;
   // pool_category: string;
-  theoretical_hashrate: string;
   is_overclocked?: number | null;
   overclock_hashrate_per_machine?: number | null;
   // energy_ratio: string;
   // basic_hosting_fee: string;
   master_link: string;
-  backup_link: string;
+  backup_link?: string;
 };
 
 export type MiningPoolUpdate = {
@@ -24,10 +24,8 @@ export type MiningPoolUpdate = {
   pool_type: string;
   country: string;
   owner_type: number;
-  hosted_machine: number;
   status: number;
   pool_category: string;
-  theoretical_hashrate: string;
   is_overclocked?: number | null;
   overclock_hashrate_per_machine?: number | null;
   // energy_ratio: string;

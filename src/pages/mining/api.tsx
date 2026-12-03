@@ -33,6 +33,9 @@ export const submitMiningPoolNew = async (data: MiningPool) => {
   return await fetchPost("miningPool/createBtcMiningPool", data);
 };
 
+export const submitBackupPool = (masterId: number, link: string) =>
+  fetchPost(`miningPool/addBackup/${masterId}`, { backup_link: link });
+
 export const submitMiningPoolUpdate = async (data: MiningPoolUpdate) => {
   return await fetchPost("miningPool/updateBtcMiningPool", data);
 };

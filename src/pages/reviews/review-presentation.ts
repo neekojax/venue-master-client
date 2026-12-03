@@ -45,6 +45,7 @@ const actions: Record<string, string> = {
 export const statuses: Record<string, string> = { pending: "待审核", approved: "已批准", rejected: "已驳回" };
 export function operationName(key: string) {
   const [kind, action] = key.split(".");
+  if (key === "mining-account.add-backup") return "添加备用矿池";
   if (key === "venue.slack") return "修改场地 Slack 配置";
   if (key === "role-access.delete") return "停用角色";
   if (key === "role-access.permissions") return "修改角色权限";
@@ -205,7 +206,7 @@ export function subject(r: Review): string {
 }
 
 type DifferenceScope = { group: string; recordKey?: string; poolCategory?: string };
-export type Difference = DifferenceScope & { field: string; before: string; after: string };
+export type Difference = DifferenceScope & { fieldKey: string; field: string; before: string; after: string };
 export function differences(r: Review): Difference[] {
   const [kind, action] = r.operation.split(".");
   const result: Difference[] = [];
@@ -231,6 +232,7 @@ export function differences(r: Review): Difference[] {
         if (removed.length || added.length)
           result.push({
             ...scope,
+            fieldKey: key,
             field: fieldNames[key] ?? key,
             before: removed.length ? "移除 " + removed.join("、") : "—",
             after: added.length ? "加入 " + added.join("、") : "—",
@@ -243,6 +245,7 @@ export function differences(r: Review): Difference[] {
       } else {
         result.push({
           ...scope,
+          fieldKey: key,
           field: fieldNames[key] ?? key,
           before: valueText(key, a, kind, oldContext),
           after: valueText(key, b, kind, newContext),

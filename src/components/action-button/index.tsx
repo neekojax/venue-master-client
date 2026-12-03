@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { PlusOutlined } from "@ant-design/icons";
-import { Button, message } from "antd";
+import { Button } from "antd";
 import EditModal from "../edit-modal/index.tsx";
 
 import { t } from "@/locales";
@@ -34,14 +34,8 @@ export const ActionButton = <T,>({
   const handleModalClose = () => setOpen(false);
 
   const handleSubmit = async (values: T) => {
-    try {
-      await onSubmit(values);
-      // message.success(`${label}成功`);
-      handleModalClose();
-    } catch (error) {
-      // @ts-ignore
-      message.error(t("{{label}}失败: {{message}}", { label: label, message: error.message }));
-    }
+    await onSubmit(values);
+    handleModalClose();
   };
 
   return (

@@ -46,6 +46,8 @@ import { useSelector, useSettingsStore } from "@/stores";
 import { exportMiningPoolListToExcel } from "@/utils/excel.ts";
 import { getShortenedLink } from "@/utils/short-link.ts";
 
+import { usePendingSubmissions } from "@/pages/reviews/use-pending-submissions";
+import { AccountReviewCell, accountNotices } from "./pending-account";
 import { useSubmissionReceipt } from "@/pages/reviews/my-submissions";
 
 const { Option } = Select;
@@ -53,8 +55,8 @@ import ExcelUpload from "@/components/excel-upload";
 
 import { t } from "@/locales";
 import ResizableHeaderCell from "@/pages/custody-statistics/statistics/components/ResizableHeaderCell";
-import { uploadMiningPoolExcel } from "@/pages/mining/api.tsx";
-import EditForm from "@/pages/mining/components/edit-form.tsx";
+import { submitBackupPool, uploadMiningPoolExcel } from "@/pages/mining/api.tsx";
+import EditForm, { CoolingModeField } from "@/pages/mining/components/edit-form.tsx";
 import {
   useAssetPoolRecordRebuild,
   useAssetSiteInfoList,
@@ -73,9 +75,7 @@ const emptyData = {
   country: "",
   owner_type: 2,
   status: 0, // 状态：0 关机，1 活跃，2 已撤场，3 入库
-  hosted_machine: 0,
   // pool_category: "",
-  theoretical_hashrate: 0,
   is_overclocked: 0,
   overclock_hashrate_per_machine: null,
   // energy_ratio: 0,
@@ -169,6 +169,8 @@ type MiningPoolTableRow = {
   hosted_machine?: number;
   status?: number;
   pool_category?: string;
+  can_add_backup?: boolean;
+  pool_type?: string;
   operation_mode?: number;
   owner_type?: number;
   theoretical_hashrate?: number | string;
@@ -257,6 +259,9 @@ export default function MiningSettingPage() {
     isLoading: isLoadingPools,
     isError: poolsFailed,
   } = useMiningPoolList(poolType, poolCategory);
+  const [backupRow, setBackupRow] = useState<MiningPoolTableRow | null>(null);
+  const [backupForm] = Form.useForm<{ link: string }>();
+  const [submittingBackup, setSubmittingBackup] = useState(false);
   const [isAssetBindModalOpen, setIsAssetBindModalOpen] = useState(false);
   const [assetBindingRow, setAssetBindingRow] = useState<MiningPoolTableRow | null>(null);
   const [selectedAssetSiteId, setSelectedAssetSiteId] = useState<number | undefined>();
@@ -281,7 +286,6 @@ export default function MiningSettingPage() {
   const updateMutation = useMiningPoolUpdate();
   const deleteMutation = useMiningPoolDelete();
 
-  const [isLoadingNewPool, setIsLoadingNewPool] = useState(false);
 
   const [searchTerm, setSearchTerm] = useState(""); // 新增搜索状态;
   const [statusFilter, setStatusFilter] = useState<StatusFilterValue>(null); // 状态筛选
@@ -345,9 +349,7 @@ export default function MiningSettingPage() {
     status?: number;
     country?: string;
     owner_type?: number;
-    hosted_machine: number;
     pool_category?: string;
-    theoretical_hashrate?: number;
     is_overclocked?: number;
     overclock_hashrate_per_machine?: number | null;
     // energy_ratio?: number;
@@ -535,6 +537,7 @@ export default function MiningSettingPage() {
             hosted_machine: any;
             status: any;
             pool_category: any;
+            can_add_backup?: boolean;
             pool_type: string;
             operation_mode: any;
             theoretical_hashrate: any;
@@ -573,6 +576,7 @@ export default function MiningSettingPage() {
             hosted_machine: item.hosted_machine,
             status: item.status,
             pool_category: item.pool_category,
+            can_add_backup: item.can_add_backup === true,
             pool_type: item.pool_type,
             // operation_mode 属于场地信息；兼容后端平铺返回该字段的情况。
             operation_mode: Number(item.venue_info?.operation_mode ?? item.operation_mode ?? 1),
@@ -606,9 +610,20 @@ export default function MiningSettingPage() {
     }
   }, [assetSiteList, poolsData, currentRow, editableKey]);
 
+  const canCreate = allows("mining-account:create");
   const canEdit = allows("mining-account:update");
   const isMainCategory = poolCategory === "主矿池";
-  const canDelete = isMainCategory && allows("mining-account:delete");
+  const mayDeleteAccount = allows("mining-account:delete");
+  const canDelete = isMainCategory && mayDeleteAccount;
+  const showBackupAction = canCreate && isMainCategory && tableData.some(
+    (row: MiningPoolTableRow) => row.pool_type === poolType && row.can_add_backup,
+  );
+  const showMyChanges = canEdit || mayDeleteAccount || canCreate;
+  const pending = usePendingSubmissions({ module: "mining-account", organization: poolType, enabled: showMyChanges });
+  const notices = useMemo(
+    () => accountNotices(pending.data ?? [], canEdit, mayDeleteAccount, canCreate),
+    [pending.data, canEdit, mayDeleteAccount, canCreate],
+  );
   const canBindAssetSite = isMainCategory && allows("asset-site:manage");
   const canRebuildHistory = isMainCategory && allows("asset-pool-record:manage");
   const showAssetActions = canBindAssetSite || canRebuildHistory;
@@ -940,7 +955,7 @@ export default function MiningSettingPage() {
           if (value === 2) {
             return <Tag color="geekblue">{t("水冷")}</Tag>;
           }
-          return <Tag color="default">{t("未知")}</Tag>;
+          return <Tag color="default">{value === 0 ? t("其他") : t("未知")}</Tag>;
         },
       },
       {
@@ -1032,8 +1047,8 @@ export default function MiningSettingPage() {
         title: headerTitle(t("操作")),
         valueType: "option1",
         key: "operation",
-        hideInTable: !(canEdit || canDelete || showAssetActions),
-        width: 150,
+        hideInTable: !(canEdit || canDelete || showAssetActions || showBackupAction),
+        width: showBackupAction ? 240 : 150,
         render: (_text: any, record: MiningPoolTableRow) => {
           const isBound = Boolean(record.asset_site_bound);
           const isMainPool = record.pool_category === "主矿池";
@@ -1070,6 +1085,13 @@ export default function MiningSettingPage() {
                     }
                   />
                 </Tooltip>
+              )}
+              {showBackupAction && record.pool_type === poolType && isMainPool && record.can_add_backup && (
+                <Button type="link" size="small"
+                  disabled={notices.get(record.pool_id)?.some((notice) => notice.addBackup)}
+                  onClick={() => setBackupRow(record)}>
+                  {t("添加备用矿池")}
+                </Button>
               )}
               {showAssetActions && isMainPool && (
                 <Dropdown
@@ -1143,6 +1165,9 @@ export default function MiningSettingPage() {
       canDelete,
       canBindAssetSite,
       canRebuildHistory,
+      showBackupAction,
+      poolType,
+      notices,
       showAssetActions,
       assetPoolRecordRebuildMutation.isPending,
       handleDelete,
@@ -1153,6 +1178,24 @@ export default function MiningSettingPage() {
     ],
   );
 
+  const accountColumns = useMemo(() => {
+    if (!notices.size) return columns;
+    return columns.map((column) => {
+      const field = column.dataIndex;
+      if (!field) return column;
+      const render: ((value: any, row: MiningPoolTableRow) => React.ReactNode) | undefined = column.render;
+      return {
+        ...column,
+        render(value: any, row: MiningPoolTableRow) {
+          const current = render ? render(value, row) : value;
+          const changes = row.pool_type === poolType && notices.get(row.pool_id);
+          if (!changes) return current;
+          return <AccountReviewCell column={field} notices={changes} organization={poolType}>{current}</AccountReviewCell>;
+        },
+      };
+    });
+  }, [columns, notices, poolType]);
+
   // Loading 状态
   if (isLoadingPools) {
     return <Spin tip={t("加载中...")} />;
@@ -1161,25 +1204,17 @@ export default function MiningSettingPage() {
   const handleNewMiningPool = async (values: MiningPool) => {
     const payload: MiningPool = {
       ...values,
+      master_link: values.master_link.trim(),
+      backup_link: values.backup_link?.trim() || undefined,
       owner_type: Number(values.owner_type ?? 2),
-      theoretical_hashrate: String(values.theoretical_hashrate),
       is_overclocked: values.is_overclocked ?? 0,
       overclock_hashrate_per_machine:
         values.is_overclocked === 1 && values.overclock_hashrate_per_machine != null
           ? Number(values.overclock_hashrate_per_machine)
           : null,
     };
-    setIsLoadingNewPool(true); // 开始加载
-    newMutation.mutate(payload, {
-      onSuccess: (result) => {
-        showReceipt(result.data.review_id);
-        setIsLoadingNewPool(false); // 请求成功，停止加载
-      },
-      onError: (error) => {
-        message.error(t("添加失败: {{message}}", { message: error.message }));
-        setIsLoadingNewPool(false); // 请求成功，停止加载
-      },
-    });
+    const result = await newMutation.mutateAsync(payload);
+    showReceipt(result.data.review_id);
   };
 
   const handleSave = async (rowKey: number, data: { [x: string]: any }): Promise<void> => {
@@ -1190,10 +1225,8 @@ export default function MiningSettingPage() {
       pool_type: poolType,
       country: data.country,
       owner_type: Number(data.owner_type ?? 2),
-      hosted_machine: Number(data.hosted_machine),
       status: data.status,
       pool_category: data.pool_category,
-      theoretical_hashrate: String(data.theoretical_hashrate),
       is_overclocked: data.is_overclocked ?? 0,
       overclock_hashrate_per_machine:
         data.is_overclocked === 1 && data.overclock_hashrate_per_machine != null
@@ -1394,7 +1427,7 @@ export default function MiningSettingPage() {
                 </Radio.Group>
 
                 <span style={{ display: "inline-flex", flexShrink: 0 }}>
-                  {allows("mining-account:create") && (
+                  {canCreate && (
                     <ActionButton
                       label={t("添加矿池")}
                       okText={t("提交审核")}
@@ -1535,21 +1568,10 @@ export default function MiningSettingPage() {
           </Row>
         )}
 
-        {/* 覆盖在 EditTable 上方的 Spin */}
-        {isLoadingNewPool && (
-          <Spin
-            tip={t("正在添加矿池...")}
-            size="large"
-            style={{
-              position: "absolute", // 绝对定位
-              top: "30%", // 垂直居中
-              left: "50%", // 水平居中
-              transform: "translate(-50%, -50%)", // 使用 transform 进行中心对齐
-              zIndex: 1000, // 确保在最上层
-            }}
-          />
+        {showMyChanges && pending.isError && (
+          <Alert type="warning" showIcon message="本人待审核变更加载失败"
+            action={<Button type="link" size="small" onClick={() => void pending.refetch()}>重试</Button>} />
         )}
-
         {linkedPoolId !== null && linkedOrganization !== poolType ? (
           <Alert type="info" showIcon message={t("请切换到申请所属组织后查看账户")} />
         ) : linkedPoolId !== null && poolsFailed ? (
@@ -1561,7 +1583,7 @@ export default function MiningSettingPage() {
           <EditTable
             tableData={filteredData}
             setTableData={setTableData}
-            columns={columns}
+            columns={accountColumns}
             components={{ header: { cell: ResizableHeaderCell } }}
             handleDelete={handleDelete}
             handleSave={handleSave}
@@ -1814,13 +1836,6 @@ export default function MiningSettingPage() {
                 <Option value={2}>{t("合资")}</Option>
               </Select>
             </Form.Item>
-            <Form.Item<FieldType>
-              label={t("托管机器")}
-              name="hosted_machine"
-              rules={[{ required: true, message: t("Please input your 托管机器!") }]}
-            >
-              <Input />
-            </Form.Item>
 
             <Form.Item<FieldType>
               label={t("状态")}
@@ -1839,37 +1854,8 @@ export default function MiningSettingPage() {
               />
             </Form.Item>
 
-            <Form.Item<FieldType>
-              label={t("散热模式")}
-              name="heat_diss_mode"
-              rules={[{ required: true, message: "Please input your heat_diss_mode!" }]}
-            >
-              <Radio.Group
-                name="heat_diss_mode"
-                defaultValue={1}
-                options={[
-                  { value: 1, label: t("风冷") },
-                  { value: 2, label: t("水冷") },
-                  { value: 0, label: t("其他") },
-                ]}
-              />
-            </Form.Item>
+            <CoolingModeField />
 
-            <Form.Item<FieldType>
-              label={t("理论算力")}
-              name="theoretical_hashrate"
-              rules={[{ required: true, message: "Please input your theoretical_hashrate!" }]}
-            >
-              {/* <Input /> */}
-              <InputNumber<string>
-                style={{ width: 200 }}
-                // defaultValue="1"
-                min="0"
-                max="100000"
-                step="0.01"
-                stringMode
-              />
-            </Form.Item>
 
             <Form.Item<FieldType>
               label={t("是否变频")}
@@ -1945,6 +1931,31 @@ export default function MiningSettingPage() {
           </Form>
         </Modal>
 
+        {backupRow && backupRow.pool_type === poolType && canCreate && (
+          <Modal title={t("添加备用矿池")} open okText={t("提交审核")} cancelText={t("取消")}
+            confirmLoading={submittingBackup} onOk={() => backupForm.submit()}
+            onCancel={() => { if (!submittingBackup) setBackupRow(null); }}>
+            <Form form={backupForm} layout="vertical" preserve={false} onFinish={async ({ link }) => {
+              if (submittingBackup) return;
+              setSubmittingBackup(true);
+              try {
+                const result = await submitBackupPool(backupRow.pool_id, link.trim());
+                showReceipt(result.data.review_id);
+                setBackupRow(null);
+              } catch (err) {
+                backupForm.setFields([{ name: "link", errors: [err instanceof Error ? err.message : t("操作失败")] }]);
+              } finally {
+                setSubmittingBackup(false);
+              }
+            }}>
+              <Form.Item label={t("子账户")}>{backupRow.venue_name} · {backupRow.pool_name}</Form.Item>
+              <Form.Item label={t("备用链接")} name="link"
+                rules={[{ required: true, whitespace: true, message: t("请填写备用链接") }]}>
+                <Input autoFocus />
+              </Form.Item>
+            </Form>
+          </Modal>
+        )}
         {/* Excel上传Modal */}
         <Modal
           title={t("Excel文件导入")}

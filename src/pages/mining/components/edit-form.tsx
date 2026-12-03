@@ -34,16 +34,6 @@ const formFields = [
     name: "country",
     component: Input,
   },
-  {
-    label: t("托管机器"),
-    name: "hosted_machine",
-    component: Input,
-  },
-  {
-    label: t("理论算力"),
-    name: "theoretical_hashrate",
-    component: Input,
-  },
   // {
   //   label: "能耗比",
   //   name: "energy_ratio",
@@ -57,6 +47,25 @@ const formFields = [
   { label: t("主链接"), name: "master_link", component: Input },
   { label: t("备用链接"), name: "backup_link", component: Input },
 ];
+
+// 新增时必须手动选择；编辑时由表单回填已保存的值，0 也是有效选择。
+export function CoolingModeField() {
+  return (
+    <Form.Item
+      label={t("散热模式")}
+      name="heat_diss_mode"
+      rules={[{ required: true, message: t("请选择散热模式") }]}
+    >
+      <Radio.Group
+        options={[
+          { value: 1, label: t("风冷") },
+          { value: 2, label: t("水冷") },
+          { value: 0, label: t("其他") },
+        ]}
+      />
+    </Form.Item>
+  );
+}
 
 export default function EditForm({ initialValues, onFormInstanceReady }: EditFormProps) {
   const [form] = Form.useForm();
@@ -94,7 +103,11 @@ export default function EditForm({ initialValues, onFormInstanceReady }: EditFor
           key={field.name}
           label={field.label}
           name={field.name}
-          rules={[{ required: true, message: t("请输入{{label}}", { label: field.label }) }]}
+          rules={field.name === "backup_link" ? [] : [{
+            required: true,
+            ...(field.name === "master_link" && { type: "string" as const, whitespace: true }),
+            message: t("请输入{{label}}", { label: field.label }),
+          }]}
         >
           {field.component === Select && field.name === "venue_id" ? (
             // 使用 venueList 渲染场地选择
@@ -118,16 +131,9 @@ export default function EditForm({ initialValues, onFormInstanceReady }: EditFor
             //   </Select>
             // )
             <Input
-              placeholder={t("请输入{{label}}", { label: field.label })}
+              placeholder={field.name === "backup_link" ? t("选填，可稍后添加") : t("请输入{{label}}", { label: field.label })}
               disabled={field.name === "pool_type"}
               // value={field.value}
-              type={
-                field.name === "theoretical_hashrate" ||
-                field.name === "energy_ratio" ||
-                field.name === "basic_hosting_fee"
-                  ? "number"
-                  : "text"
-              }
             />
           )}
         </Form.Item>
@@ -140,6 +146,8 @@ export default function EditForm({ initialValues, onFormInstanceReady }: EditFor
           <Option value={2}>{t("合资")}</Option>
         </Select>
       </Form.Item>
+
+      <CoolingModeField />
 
       <Form.Item
         label={t("是否变频")}

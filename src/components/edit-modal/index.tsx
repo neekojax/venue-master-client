@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type FormInstance, Modal } from "antd";
+import { Alert, type FormInstance, Modal } from "antd";
 
 type EditModalProps<T> = {
   open: boolean;
@@ -23,6 +23,8 @@ export default function EditModal<T>({
   const [formInstance, setFormInstance] = useState<FormInstance>();
   const [loading, setLoading] = useState(false);
 
+  const [submitError, setSubmitError] = useState("");
+
   return (
     <Modal
       title={title} // 使用传入的标题
@@ -30,23 +32,27 @@ export default function EditModal<T>({
       okText={okText}
       destroyOnClose
       maskClosable={false}
-      onCancel={onCancel}
+      onCancel={() => { if (!loading) onCancel(); }}
+      afterClose={() => setSubmitError("")}
       confirmLoading={loading}
-      okButtonProps={{ htmlType: "submit" }}
       cancelButtonProps={{ disabled: loading }}
       onOk={async () => {
+        if (!formInstance || loading) return;
+        setLoading(true);
+        setSubmitError("");
         try {
-          const values = await formInstance?.validateFields();
-          setLoading(true);
+          const values = await formInstance.validateFields();
           await onCreate(values);
-          formInstance?.resetFields(); // 重置表单
+          formInstance.resetFields();
         } catch (error) {
-          console.log("Failed:", error);
+          // 本地校验由表单标示具体字段，接口错误在弹框内持续显示，保留已填内容。
+          if (error instanceof Error) setSubmitError(error.message);
         } finally {
           setLoading(false);
         }
       }}
     >
+      {submitError && <Alert className="mt-3" type="error" showIcon message={submitError} />}
       <FormComponent
         initialValues={initialValues}
         onFormInstanceReady={(form) => {
