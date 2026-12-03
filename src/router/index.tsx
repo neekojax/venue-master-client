@@ -4,6 +4,7 @@ import { baseRoute } from "./modules/base";
 import { dashboardRoute } from "./modules/dashboard";
 import { landingRoute } from "./modules/landing";
 import { userRoute } from "./modules/user";
+import { clearRouteCssRetry } from "./route-css-retry";
 import { ROUTE_PATHS } from "@/constants/common";
 import { custodyMenuRoute } from "@/router/modules/custody-statistics.tsx";
 import { hashDetailRoute } from "@/router/modules/hash-detail.tsx";
@@ -23,6 +24,7 @@ import RouteErrorPage from "@/pages/not-found/errorElement";
 const routes: RouteObject[] = [
   {
     path: ROUTE_PATHS.login,
+    errorElement: <RouteErrorPage />,
     lazy: async () => ({
       Component: (await import("@/pages/login")).default,
     }),
@@ -70,6 +72,7 @@ const routes: RouteObject[] = [
   },
   {
     path: "*",
+    errorElement: <RouteErrorPage />,
     lazy: async () => ({
       Component: (await import("@/pages/not-found")).default,
     }),
@@ -86,4 +89,8 @@ export const router = createBrowserRouter(routes, {
     v7_partialHydration: true,
     v7_skipActionErrorRevalidation: true,
   },
+});
+
+router.subscribe(({ initialized, navigation, errors }) => {
+  if (initialized && navigation.state === "idle" && !errors) clearRouteCssRetry();
 });
