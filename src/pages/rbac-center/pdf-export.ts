@@ -1,5 +1,5 @@
 import { jsPDF } from "jspdf";
-import autoTable, { type CellHookData } from "jspdf-autotable";
+import autoTable, { type CellHookData } from "jspdf-autotable/es";
 
 // 方案来源：jsPDF-AutoTable（https://github.com/simonbengtsson/jsPDF-AutoTable）+ 内嵌中文字体。
 // 与位图导出（html2canvas）相比：矢量文本、可选中搜索、文件只有几十 KB（jsPDF 自动做字体子集化）。
@@ -212,7 +212,9 @@ export async function exportMatrixPdf(
   sections: MatrixPdfSection[],
   meta: { generatedAt: string; title?: string },
   fileName: string,
+  authorizeDownload?: () => Promise<void>,
 ): Promise<void> {
   const doc = await buildMatrixPdf(sections, meta);
+  await authorizeDownload?.();
   doc.save(fileName);
 }

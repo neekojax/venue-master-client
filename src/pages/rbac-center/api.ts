@@ -127,6 +127,7 @@ export interface AuthzDomain {
 }
 
 export interface AuthorizationSnapshot {
+  scope_domain?: string;
   policy_version: number;
   assignments: AuthzAssignment[];
   permissions: string[];
@@ -174,20 +175,37 @@ export const fetchAuthzDomains = async () => {
 
 export const fetchPrincipals = (params: Record<string, unknown>) =>
   unwrap<{ list: AuthzPrincipal[]; total: number }>(fetchGet("/authz/principals", params));
-export const fetchPrincipalAuthorization = (type: PrincipalType, id: string) =>
-  unwrap<AuthorizationSnapshot>(fetchGet(`/authz/principals/${type}/${encoded(id)}/authorization`));
+export const fetchPrincipalAuthorization = async (type: PrincipalType, id: string, organization?: string) => {
+  const snapshot = await unwrap<AuthorizationSnapshot>(
+    fetchGet(`/authz/principals/${type}/${encoded(id)}/authorization`, { domain: organization }),
+  );
+  // 旧服务端可能忽略组织参数，不能将完整快照当成本组织的 PDF 导出。
+  if (organization && snapshot.scope_domain !== organization)
+    throw new Error("服务端未返回所选组织的权限快照");
+  return snapshot;
+};
 
-export const createAssignment = (payload: {
-  principal_type: PrincipalType;
-  principal_id: string;
-  role_template_id: string;
-  domain: string;
-}) => unwrap<PolicyResult>(fetchPost("/authz/assignments", payload));
+function assignmentUrl(id?: number, scopeDomain?: string) {
+  const path = id === undefined ? "/authz/assignments" : `/authz/assignments/${id}`;
+  return scopeDomain === undefined ? path : `${path}?scope_domain=${encoded(scopeDomain)}`;
+}
+
+export const createAssignment = (
+  payload: {
+    principal_type: PrincipalType;
+    principal_id: string;
+    role_template_id: string;
+    domain: string;
+  },
+  scopeDomain?: string,
+) => unwrap<PolicyResult>(fetchPost(assignmentUrl(undefined, scopeDomain), payload));
 export const updateAssignment = (
   id: number,
   payload: Pick<AuthzAssignment, "role_template_id" | "domain" | "enabled">,
-) => unwrap<PolicyResult>(fetchPut(`/authz/assignments/${id}`, payload));
-export const deleteAssignment = (id: number) => unwrap<PolicyResult>(fetchDelete(`/authz/assignments/${id}`));
+  scopeDomain?: string,
+) => unwrap<PolicyResult>(fetchPut(assignmentUrl(id, scopeDomain), payload));
+export const deleteAssignment = (id: number, scopeDomain?: string) =>
+  unwrap<PolicyResult>(fetchDelete(assignmentUrl(id, scopeDomain)));
 
 export const fetchRoleTemplates = (params: Record<string, unknown>) =>
   unwrap<RoleTemplatePage>(fetchGet("/authz/role-templates", params));
@@ -248,7 +266,7 @@ export const createUser = (payload: {
   nickname?: string;
   email?: string;
   password: string;
-}) => unwrap<unknown>(fetchPost("/rbac/users", payload));
+}) => unwrap<{ user_id: string }>(fetchPost("/rbac/users", payload));
 export const setUserEnabled = (userId: string, enabled: boolean) =>
   unwrap<unknown>(axiosInstance.patch(`/admin/${encoded(userId)}/${enabled ? "enable" : "disable"}`, {}));
 export const deleteUser = (userId: string) => unwrap<unknown>(fetchDelete(`/rbac/users/${encoded(userId)}`));

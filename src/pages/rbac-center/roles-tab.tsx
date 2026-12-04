@@ -43,9 +43,6 @@ import {
   type BinaryStatus,
   createRoleTemplate,
   deleteRoleTemplate,
-  fetchEndpoints,
-  fetchRoleAccess,
-  fetchRoleTemplates,
   replaceRoleAccess,
   type RoleAccessData,
   type RoleFrontendRouteOption,
@@ -55,6 +52,7 @@ import { cleanParams, FilterBar, pageSize, StatusSelect, StatusTag } from "./com
 import { useAuthzPage } from "./context";
 import { NavigationIcon } from "./navigation-icons";
 import { compareResources, getResourceNavigation, resourceName } from "./permission-catalog";
+import { routeRequirementsSatisfied } from "./route-catalog";
 import { groupRoutes, parentRoutePaths, routeDepth } from "./route-catalog";
 
 const roleIcons: Record<string, ReactNode> = {
@@ -68,21 +66,9 @@ const roleIcons: Record<string, ReactNode> = {
   "ai-operations-agent": <RobotOutlined />,
 };
 
-function routeRequirementsSatisfied(route: RoleFrontendRouteOption, selectedKeys: Set<string>) {
-  const requirements = route.requirements || [];
-  if (requirements.length === 0 || requirements.some((item) => item.requirement_type === "authenticated")) {
-    return true;
-  }
-  const any = requirements.filter((item) => item.requirement_type === "any");
-  const all = requirements.filter((item) => item.requirement_type === "all");
-  return (
-    (any.length > 0 && any.some((item) => selectedKeys.has(item.permission_key))) ||
-    (all.length > 0 && all.every((item) => selectedKeys.has(item.permission_key)))
-  );
-}
-
 export default function RolesTab() {
-  const { canManage, publishSuccess, refreshMetadata } = useAuthzPage();
+  const { canManage, publishSuccess, refreshMetadata, reader, audit } = useAuthzPage();
+  const { fetchEndpoints, fetchRoleAccess, fetchRoleTemplates } = reader;
   const [messageApi, contextHolder] = message.useMessage();
   const [rows, setRows] = useState<AuthzRoleTemplate[]>([]);
   const [permissionMap, setPermissionMap] = useState<Record<string, string[]>>({});
@@ -132,7 +118,7 @@ export default function RolesTab() {
       setPermissionMap(data.permissions || {});
       setTotal(data.total || 0);
     } catch (error: any) {
-      if (requestId === listRequestId.current) messageApi.error(error.message || "加载角色模板失败");
+      if (requestId === listRequestId.current) messageApi.error(error.message || "加载角色失败");
     } finally {
       if (requestId === listRequestId.current) setLoading(false);
     }
@@ -291,7 +277,7 @@ export default function RolesTab() {
       } while (all.length < total);
       if (requestId === apiRequestId.current) setApiItems(all);
     } catch (error: any) {
-      if (requestId === apiRequestId.current) setApiError(error.message || "加载 API 映射失败");
+      if (requestId === apiRequestId.current) setApiError(error.message || "加载关联接口失败");
     } finally {
       if (requestId === apiRequestId.current) setApiLoading(false);
     }
@@ -574,7 +560,7 @@ export default function RolesTab() {
           setPage(1);
           setQueryKeyword(keyword.trim());
         }}
-        onRefresh={() => void load()}
+        onRefresh={() => void (audit ? audit.refresh() : load())}
         placeholder="角色名称或 ID"
         extra={
           canManage && (
@@ -673,12 +659,14 @@ export default function RolesTab() {
         <Spin spinning={accessLoading} tip="加载角色访问配置...">
           {accessData && (
             <>
-              <Alert
-                type="info"
-                showIcon
-                message="勾选页面和功能权限后统一保存；取消页面不会移除功能权限。"
-                style={{ marginBottom: 16 }}
-              />
+              {canManage && (
+                <Alert
+                  type="info"
+                  showIcon
+                  message="勾选页面和功能权限后统一保存；取消页面不会移除功能权限。"
+                  style={{ marginBottom: 16 }}
+                />
+              )}
               <Tabs
                 activeKey={activeAccessTab}
                 onChange={setActiveAccessTab}

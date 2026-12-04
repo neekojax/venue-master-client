@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  AppstoreOutlined,
-  DownOutlined,
-  FileTextOutlined,
-  FolderOutlined,
-  PlusOutlined,
-  RightOutlined,
-} from "@ant-design/icons";
+import { useSearchParams } from "react-router-dom";
+import { FileTextOutlined, FolderOutlined, PlusOutlined } from "@ant-design/icons";
 import {
   Button,
   Drawer,
@@ -19,7 +13,6 @@ import {
   Space,
   Table,
   Tag,
-  Tooltip,
   Typography,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -27,7 +20,6 @@ import {
   type BinaryStatus,
   createFrontendRoute,
   deleteFrontendRoute,
-  fetchFrontendRoutes,
   type FrontendRequirement,
   type FrontendRoute,
   replaceFrontendRequirements,
@@ -36,12 +28,8 @@ import {
 } from "./api";
 import { FilterBar, StatusSelect, StatusTag } from "./common";
 import { useAuthzPage } from "./context";
+import { branchKeys, buildMenuTree, filterMenuTree, type MenuNode } from "./menu-tree";
 import { NavigationIcon } from "./navigation-icons";
-import { groupRoutes, parentRoutePaths, routeDepth } from "./route-catalog";
-
-// 「全部页面」视图下的行模型：真实页面行 + 导航分组标题行（__groupHeader 标记）
-type CatalogRow = FrontendRoute & { __groupHeader?: string };
-
 const requirementLabels: Record<RequirementType, string> = {
   any: "组内任一权限即可",
   all: "组内权限全部需要",
@@ -49,7 +37,8 @@ const requirementLabels: Record<RequirementType, string> = {
 };
 
 export default function RoutesTab() {
-  const { canManage, options, permissions, publishSuccess } = useAuthzPage();
+  const { canManage, options, permissions, publishSuccess, reader, audit } = useAuthzPage();
+  const { fetchFrontendRoutes } = reader;
   const [messageApi, contextHolder] = message.useMessage();
   const [rows, setRows] = useState<FrontendRoute[]>([]);
   const [requirements, setRequirements] = useState<FrontendRequirement[]>([]);
@@ -57,8 +46,9 @@ export default function RoutesTab() {
   const [keyword, setKeyword] = useState("");
   const [queryKeyword, setQueryKeyword] = useState("");
   const [status, setStatus] = useState<BinaryStatus | "">("");
-  const [activeNavigation, setActiveNavigation] = useState("");
-  const [collapsedPaths, setCollapsedPaths] = useState<string[]>([]);
+  const [, setSearchParams] = useSearchParams();
+  const [menuType, setMenuType] = useState<FrontendRoute["route_type"] | "">("");
+  const [expandedKeys, setExpandedKeys] = useState<React.Key[]>([]);
   const [editing, setEditing] = useState<FrontendRoute | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [requirementsRoute, setRequirementsRoute] = useState<FrontendRoute | null>(null);
@@ -88,7 +78,6 @@ export default function RoutesTab() {
       if (requestId !== listRequestId.current) return;
       setRows(allRows);
       setRequirements(allRequirements);
-      setCollapsedPaths(parentRoutePaths(allRows));
     } catch (error: any) {
       if (requestId === listRequestId.current) messageApi.error(error.message || "加载前端页面失败");
     } finally {
@@ -120,81 +109,21 @@ export default function RoutesTab() {
     () => new Map(permissions.map((item) => [item.permission_key, item.name])),
     [permissions],
   );
-  const groupedCatalog = useMemo(() => groupRoutes(rows), [rows]);
-  const matchedRows = useMemo(() => {
-    const query = queryKeyword.toLowerCase();
-    return rows.filter(
-      (route) =>
-        (!query || `${route.name} ${route.path} ${route.navigation}`.toLowerCase().includes(query)) &&
-        (status === "" || route.status === status),
+  const tree = useMemo(() => buildMenuTree(rows), [rows]);
+  const filtering = Boolean(queryKeyword || status !== "" || menuType);
+  const catalogRows = useMemo(() => {
+    if (!filtering) return tree;
+    const term = queryKeyword.toLowerCase();
+    return filterMenuTree(
+      tree,
+      (row) =>
+        (!menuType || row.route_type === menuType) &&
+        (status === "" || row.status === status) &&
+        [row.name, row.path, row.navigation].some((field) => (field || "").toLowerCase().includes(term)),
     );
-  }, [rows, queryKeyword, status]);
-  const visibleGroups =
-    queryKeyword || status !== ""
-      ? groupedCatalog.filter(([, routes]) => routes.some((route) => matchedRows.includes(route)))
-      : groupedCatalog;
-  // 「全部页面」伪分组：聚合所有导航下的页面（不含导航容器行）
-  const ALL_PAGES = "__all__";
-  const currentGroup: [string, FrontendRoute[]] | undefined = useMemo(() => {
-    if (activeNavigation === ALL_PAGES) {
-      return [
-        ALL_PAGES,
-        visibleGroups.flatMap(([, list]) => list.filter((route) => route.route_type !== "navigation")),
-      ];
-    }
-    return (
-      visibleGroups.find(([name]) => name === activeNavigation) ||
-      visibleGroups.find(([, routes]) => routes.some((route) => route.route_type === "detail")) ||
-      visibleGroups[0]
-    );
-  }, [activeNavigation, visibleGroups]);
-  const groupRows = useMemo(() => currentGroup?.[1] || [], [currentGroup]);
-  const navigationContainer = groupRows.find((route) => route.route_type === "navigation");
-  const groupPageCount = groupRows.filter((route) => route.route_type !== "navigation").length;
-  const groupDetailCount = groupRows.filter((route) => route.route_type === "detail").length;
-  const allPageCount = visibleGroups.reduce(
-    (sum, [, list]) => sum + list.filter((route) => route.route_type !== "navigation").length,
-    0,
-  );
-  const catalogRows = useMemo<CatalogRow[]>(() => {
-    const visible = new Set(matchedRows.map((route) => route.id));
-    const byPath = new Map(rows.map((route) => [route.path, route]));
-    matchedRows.forEach((route) => {
-      const seen = new Set([route.path]);
-      let parent = route.parent_path;
-      while (parent && !seen.has(parent)) {
-        seen.add(parent);
-        const item = byPath.get(parent);
-        if (!item || item.route_type === "navigation") break;
-        visible.add(item.id);
-        parent = item.parent_path;
-      }
-    });
-    const notCollapsed = (route: FrontendRoute) => {
-      if (queryKeyword || status !== "") return true;
-      const seen = new Set([route.path]);
-      let parent = route.parent_path;
-      while (parent && !seen.has(parent)) {
-        if (collapsedPaths.includes(parent)) return false;
-        seen.add(parent);
-        parent = byPath.get(parent)?.parent_path || "";
-      }
-      return true;
-    };
-    const pick = (list: FrontendRoute[]) =>
-      list.filter((route) => route.route_type !== "navigation" && visible.has(route.id)).filter(notCollapsed);
-    // 单导航视图：直接返回该组行；「全部页面」视图：按导航插入分组标题行
-    if (activeNavigation !== ALL_PAGES) return pick(groupRows);
-    const result: CatalogRow[] = [];
-    visibleGroups.forEach(([name, list]) => {
-      const rowsInGroup = pick(list);
-      if (rowsInGroup.length > 0) {
-        result.push({ __groupHeader: name } as CatalogRow);
-        result.push(...rowsInGroup);
-      }
-    });
-    return result;
-  }, [rows, matchedRows, groupRows, visibleGroups, activeNavigation, queryKeyword, status, collapsedPaths]);
+  }, [tree, filtering, queryKeyword, status, menuType]);
+  const availableKeys = useMemo(() => branchKeys(catalogRows), [catalogRows]);
+  const showEndpoints = (permission: string) => setSearchParams({ tab: "endpoints", permission });
 
   const openCreate = () => {
     setEditing(null);
@@ -288,83 +217,53 @@ export default function RoutesTab() {
     }
   };
 
-  const columns: ColumnsType<CatalogRow> = [
+  const columns: ColumnsType<MenuNode> = [
     {
-      title: "页面",
-      key: "route",
-      width: "44%",
-      render: (_, row) => {
-        // 导航分组标题行：仅第一列渲染组名
-        if (row.__groupHeader) {
-          return (
-            <div className="authz-catalog-group-title">
-              <NavigationIcon name={row.__groupHeader} />
-              {row.__groupHeader}
-            </div>
-          );
-        }
-        const hasChildren = groupRows.some((item) => item.parent_path === row.path);
-        const collapsed = collapsedPaths.includes(row.path);
-        const filtering = Boolean(queryKeyword) || status !== "";
-        const depth = routeDepth(row, rows);
-        return (
-          <div
-            className={`authz-catalog-row${row.parent_path ? " authz-catalog-child" : ""}`}
-            style={{
-              // GitHub 文件树风格：缩进区绘制竖向引导线，替代纯空白的层级暗示
-              paddingLeft: depth * 18,
-              backgroundImage:
-                depth > 0
-                  ? "repeating-linear-gradient(90deg, transparent 0, transparent 17px, #e8e8e8 17px, #e8e8e8 18px)"
-                  : undefined,
-              backgroundSize: depth > 0 ? `${depth * 18}px 100%` : undefined,
-              backgroundRepeat: "no-repeat",
-            }}
-          >
-            {hasChildren ? (
-              <Button
-                type="text"
-                size="small"
-                className="authz-page-tree-toggle"
-                disabled={filtering}
-                aria-label={`${collapsed && !filtering ? "展开" : "收起"}${row.name}的详情页`}
-                aria-expanded={!collapsed || filtering}
-                icon={collapsed && !filtering ? <RightOutlined /> : <DownOutlined />}
-                onClick={() =>
-                  setCollapsedPaths((current) =>
-                    collapsed ? current.filter((path) => path !== row.path) : [...current, row.path],
-                  )
-                }
-              />
-            ) : (
-              <span className="authz-page-tree-toggle-spacer" />
-            )}
-            <span
-              className={`authz-catalog-node-icon${row.route_type === "detail" ? " is-detail" : ""}`}
-              aria-hidden="true"
-            >
-              {/* GitHub 文件树隐喻：有下级=文件夹，叶子页面=文档；详情页图标转灰 */}
-              {hasChildren ? <FolderOutlined /> : <FileTextOutlined />}
-            </span>
-            <Tooltip title={row.description || row.name}>
-              <Typography.Text strong={row.route_type !== "detail"}>{row.name}</Typography.Text>
-            </Tooltip>
-            <span className={`authz-catalog-type-label${row.route_type === "detail" ? " is-detail" : ""}`}>
-              {row.route_type === "detail" ? "详情页" : "主页面"}
-            </span>
-            <Tooltip title={row.path}>
-              <code className="authz-catalog-path">{row.path}</code>
-            </Tooltip>
-            {!matchedRows.includes(row) && <span className="authz-page-tree-context">上级页面</span>}
-          </div>
-        );
-      },
+      title: "菜单名称",
+      width: 240,
+      render: (_, node) => (
+        <Space size={8}>
+          {node.route?.route_type === "detail" ? (
+            <FileTextOutlined />
+          ) : node.children ? (
+            <FolderOutlined />
+          ) : (
+            <NavigationIcon name={node.label} />
+          )}
+          <span title={node.route?.description}>{node.label}</span>
+        </Space>
+      ),
+    },
+    {
+      title: "类型",
+      width: 80,
+      render: (_, { route }) => (
+        <Tag>
+          {!route || route.route_type === "navigation"
+            ? "目录"
+            : route.route_type === "detail"
+              ? "详情页"
+              : "页面"}
+        </Tag>
+      ),
+    },
+    {
+      title: "路由路径",
+      width: 240,
+      render: (_, { route }) =>
+        route ? (
+          <Typography.Text className="authz-code" copyable>
+            {route.path}
+          </Typography.Text>
+        ) : (
+          "—"
+        ),
     },
     {
       title: "基础权限",
       key: "requirements",
-      render: (_, row) => {
-        if (row.__groupHeader) return null;
+      render: (_, { route: row }) => {
+        if (!row) return null;
         if (row.route_type === "navigation") return <span className="authz-muted">自动管理</span>;
         const list = requirementsByRoute.get(row.id) || [];
         const any = list.filter((item) => item.requirement_type === "any");
@@ -387,7 +286,13 @@ export default function RoutesTab() {
                         color="blue"
                         title={item.permission_key}
                       >
-                        {permissionNames.get(item.permission_key) || item.permission_key}
+                        <button
+                          className="admin-permission-link"
+                          title="查看对应接口"
+                          onClick={() => showEndpoints(item.permission_key)}
+                        >
+                          {permissionNames.get(item.permission_key) || item.permission_key}
+                        </button>
                       </Tag>
                     ))}
                   </div>
@@ -402,7 +307,13 @@ export default function RoutesTab() {
                         color="purple"
                         title={item.permission_key}
                       >
-                        {permissionNames.get(item.permission_key) || item.permission_key}
+                        <button
+                          className="admin-permission-link"
+                          title="查看对应接口"
+                          onClick={() => showEndpoints(item.permission_key)}
+                        >
+                          {permissionNames.get(item.permission_key) || item.permission_key}
+                        </button>
                       </Tag>
                     ))}
                   </div>
@@ -417,14 +328,14 @@ export default function RoutesTab() {
       title: "状态",
       dataIndex: "status",
       width: 70,
-      render: (value, row) => (row.__groupHeader ? null : <StatusTag value={value} />),
+      render: (_, { route }) => (route ? <StatusTag value={route.status} /> : null),
     },
     {
       title: "操作",
       key: "actions",
       width: 158,
-      render: (_, row) =>
-        !row.__groupHeader && (
+      render: (_, { route: row }) =>
+        row && (
           <Space size={0} className="authz-catalog-actions">
             {row.route_type !== "navigation" && (
               <Button type="link" size="small" onClick={() => openRequirements(row)}>
@@ -464,11 +375,12 @@ export default function RoutesTab() {
     <>
       {contextHolder}
       <FilterBar
+        title="菜单目录"
         keyword={keyword}
         setKeyword={setKeyword}
         showSearchButton={false}
         onSearch={() => setQueryKeyword(keyword.trim())}
-        onRefresh={() => void load()}
+        onRefresh={() => void (audit ? audit.refresh() : load())}
         placeholder="页面名称或路由"
         extra={
           canManage && (
@@ -478,124 +390,50 @@ export default function RoutesTab() {
           )
         }
       >
+        <Select
+          aria-label="菜单类型"
+          value={menuType}
+          onChange={setMenuType}
+          style={{ width: 128 }}
+          options={[
+            { value: "", label: "全部类型" },
+            { value: "navigation", label: "目录" },
+            { value: "page", label: "页面" },
+            { value: "detail", label: "详情页" },
+          ]}
+        />
         <StatusSelect value={status} onChange={setStatus} />
       </FilterBar>
-      <div className="authz-page-browser authz-page-catalog">
-        <nav className="authz-page-browser-nav" aria-label="页面所属导航">
-          <button
-            type="button"
-            className={`authz-page-browser-nav-item${activeNavigation === ALL_PAGES ? " is-active" : ""}`}
-            aria-pressed={activeNavigation === ALL_PAGES}
-            onClick={() => setActiveNavigation(ALL_PAGES)}
-          >
-            <span>
-              <AppstoreOutlined /> 全部页面
-            </span>
-            <span>{allPageCount}</span>
-          </button>
-          {visibleGroups.map(([name, routes]) => (
-            <button
-              key={name}
-              type="button"
-              className={`authz-page-browser-nav-item${currentGroup?.[0] === name ? " is-active" : ""}`}
-              aria-pressed={currentGroup?.[0] === name}
-              onClick={() => {
-                setActiveNavigation(name);
-              }}
-            >
-              <span>
-                <NavigationIcon name={name} /> {name}
-              </span>
-              <span>{routes.filter((route) => route.route_type !== "navigation").length}</span>
-            </button>
-          ))}
-        </nav>
-        <div className="authz-page-tree-group">
-          <div className="authz-page-tree-heading authz-catalog-heading">
-            <div className="authz-catalog-heading-title">
-              <strong>{activeNavigation === ALL_PAGES ? "全部页面" : currentGroup?.[0] || "页面"}</strong>
-              <span>
-                {groupDetailCount > 0
-                  ? `${groupPageCount} 个页面 · ${groupDetailCount} 个详情页`
-                  : `${groupPageCount} 个页面`}
-              </span>
-            </div>
-            {!queryKeyword && status === "" && groupDetailCount > 0 && (
-              <Space size={4}>
-                <Button
-                  type="link"
-                  size="small"
-                  disabled={collapsedPaths.length === 0}
-                  onClick={() => setCollapsedPaths([])}
-                >
-                  展开全部
-                </Button>
-                <Button
-                  type="link"
-                  size="small"
-                  onClick={() =>
-                    setCollapsedPaths(
-                      groupRows
-                        .filter((route) => groupRows.some((item) => item.parent_path === route.path))
-                        .map((route) => route.path),
-                    )
-                  }
-                >
-                  收起全部
-                </Button>
-              </Space>
-            )}
-            {navigationContainer && (
-              <Space size={4}>
-                <span className="authz-page-tree-count">导航容器</span>
-                <StatusTag value={navigationContainer.status} />
-                {canManage && (
-                  <Button type="link" size="small" onClick={() => openEdit(navigationContainer)}>
-                    编辑
-                  </Button>
-                )}
-                {canManage && (
-                  <Popconfirm
-                    title="确认禁用该导航容器？"
-                    okButtonProps={{ danger: true }}
-                    onConfirm={async () => {
-                      try {
-                        const result = await deleteFrontendRoute(navigationContainer.id);
-                        publishSuccess(result.policy_version);
-                        await load();
-                      } catch (error: any) {
-                        messageApi.error(error.message || "禁用导航失败");
-                      }
-                    }}
-                  >
-                    <Button type="link" danger size="small">
-                      禁用
-                    </Button>
-                  </Popconfirm>
-                )}
-              </Space>
-            )}
-          </div>
-          <Table
-            className="authz-table authz-catalog-table"
-            size="small"
-            rowKey={(row) => (row.__groupHeader ? `group:${row.__groupHeader}` : String(row.id))}
-            rowClassName={(row) =>
-              row.__groupHeader
-                ? "authz-catalog-group-row"
-                : row.route_type === "detail"
-                  ? "authz-catalog-detail-row"
-                  : "authz-catalog-main-row"
-            }
-            columns={columns}
-            dataSource={catalogRows}
-            loading={loading}
-            tableLayout="fixed"
-            pagination={false}
-            locale={{ emptyText: queryKeyword || status !== "" ? "没有匹配的页面" : "暂无页面" }}
-          />
-        </div>
+      <div className="admin-tree-tools">
+        <Button
+          size="small"
+          disabled={filtering || expandedKeys.length === availableKeys.length}
+          onClick={() => setExpandedKeys(availableKeys)}
+        >
+          展开全部
+        </Button>
+        <Button size="small" disabled={filtering || !expandedKeys.length} onClick={() => setExpandedKeys([])}>
+          收起全部
+        </Button>
       </div>
+      <Table<MenuNode>
+        className="authz-table admin-menu-table"
+        size="small"
+        rowKey="key"
+        dataSource={catalogRows}
+        columns={columns}
+        loading={loading}
+        pagination={false}
+        scroll={{ x: 970 }}
+        expandable={{
+          expandedRowKeys: filtering ? availableKeys : expandedKeys,
+          indentSize: 16,
+          onExpandedRowsChange: (keys) => {
+            if (!filtering) setExpandedKeys([...keys]);
+          },
+        }}
+        locale={{ emptyText: "没有匹配的菜单" }}
+      />
       <Modal
         title={editing ? "编辑前端页面" : "新建前端页面"}
         open={modalOpen}

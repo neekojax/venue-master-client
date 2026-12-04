@@ -23,9 +23,6 @@ import {
   type BinaryStatus,
   createPermission,
   deletePermission,
-  fetchEndpoints,
-  fetchFrontendRoutes,
-  fetchPermissions,
   type FrontendRequirement,
   type FrontendRoute,
   type RiskLevel,
@@ -63,7 +60,8 @@ type ModuleEntry = {
 };
 
 export default function PermissionsTab() {
-  const { canManage, options, permissions, publishSuccess, refreshMetadata } = useAuthzPage();
+  const { canManage, options, permissions, publishSuccess, refreshMetadata, reader, audit } = useAuthzPage();
+  const { fetchEndpoints, fetchFrontendRoutes, fetchPermissions } = reader;
   const [searchParams] = useSearchParams();
   const [messageApi, contextHolder] = message.useMessage();
   const [rows, setRows] = useState<AuthzPermission[]>([]);
@@ -117,7 +115,7 @@ export default function PermissionsTab() {
       if (requestId !== listRequestId.current) return;
       setRows(all);
     } catch (error: any) {
-      if (requestId === listRequestId.current) messageApi.error(error.message || "加载权限定义失败");
+      if (requestId === listRequestId.current) messageApi.error(error.message || "加载功能权限失败");
     } finally {
       if (requestId === listRequestId.current) setLoading(false);
     }
@@ -172,7 +170,7 @@ export default function PermissionsTab() {
       } while (all.length < total);
       if (requestId === apiRequestId.current) setApiItems(all);
     } catch (error: any) {
-      if (requestId === apiRequestId.current) setApiError(error.message || "加载 API 映射失败");
+      if (requestId === apiRequestId.current) setApiError(error.message || "加载关联接口失败");
     } finally {
       if (requestId === apiRequestId.current) setApiLoading(false);
     }
@@ -350,7 +348,7 @@ export default function PermissionsTab() {
       await Promise.all([load(), refreshMetadata()]);
     } catch (error: any) {
       if (error?.errorFields) return;
-      messageApi.error(error.message || "保存权限定义失败");
+      messageApi.error(error.message || "保存功能权限失败");
     } finally {
       setSaving(false);
     }
@@ -431,7 +429,7 @@ export default function PermissionsTab() {
             )}
             {canManage && !reserved && (
               <Popconfirm
-                title="确认禁用该权限定义？"
+                title="确认禁用该功能权限？"
                 okButtonProps={{ danger: true }}
                 onConfirm={async () => {
                   try {
@@ -463,6 +461,10 @@ export default function PermissionsTab() {
         showSearchButton={false}
         onSearch={() => setQueryKeyword(keyword.trim())}
         onRefresh={() => {
+          if (audit) {
+            void audit.refresh();
+            return;
+          }
           void load();
           void loadCatalog();
           if (detailTab === "apis") void loadApis();
@@ -545,7 +547,7 @@ export default function PermissionsTab() {
             items={[
               {
                 key: "permissions",
-                label: "权限定义",
+                label: "功能权限",
                 children: (
                   <Table
                     className="authz-table"
@@ -563,13 +565,13 @@ export default function PermissionsTab() {
               },
               {
                 key: "apis",
-                label: "API 接口",
+                label: "关联接口",
                 children: (
                   <div className="authz-module-api-panel">
                     <Typography.Paragraph type="secondary">
                       {currentModule?.resource === "*"
                         ? "系统权限覆盖受保护接口，实际调用仍需通过相关校验。"
-                        : "显示此功能模块关联的 API 映射，包含已启用和已禁用的接口。"}
+                        : "显示此功能模块关联的接口配置，包含已启用和已禁用的接口。"}
                     </Typography.Paragraph>
                     <Input
                       allowClear
@@ -653,7 +655,7 @@ export default function PermissionsTab() {
         </div>
       </div>
       <Modal
-        title={editing ? "编辑权限定义" : "新建权限定义"}
+        title={editing ? "编辑功能权限" : "新建功能权限"}
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         onOk={() => void save()}

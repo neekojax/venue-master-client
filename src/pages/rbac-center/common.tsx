@@ -43,29 +43,41 @@ export const statusOptions = [
 ];
 
 export function FilterBar({
+  title,
   keyword,
   setKeyword,
   onSearch,
   onRefresh,
   children,
   extra,
+  leading,
   showSearchButton = true,
   placeholder = "搜索关键词",
 }: {
+  title?: string;
   keyword?: string;
   setKeyword?: (value: string) => void;
   onSearch: () => void;
   onRefresh: () => void;
   children?: ReactNode;
   extra?: ReactNode;
+  leading?: ReactNode;
   showSearchButton?: boolean;
   placeholder?: string;
 }) {
   return (
-    <div className="authz-filter-bar">
+    <div className={title ? "admin-list-tools" : "authz-filter-bar"}>
+      {title && (
+        <div className="admin-list-heading">
+          <h2>{title}</h2>
+          <div className="admin-list-actions">{extra}</div>
+        </div>
+      )}
       <Space wrap size={10}>
+        {leading}
         {setKeyword && (
           <Input
+            aria-label={placeholder}
             allowClear
             value={keyword}
             placeholder={placeholder}
@@ -85,7 +97,7 @@ export function FilterBar({
           <Button aria-label="刷新" icon={<ReloadOutlined />} onClick={onRefresh} />
         </Tooltip>
       </Space>
-      <Space wrap>{extra}</Space>
+      {!title && <Space wrap>{extra}</Space>}
     </div>
   );
 }
@@ -97,7 +109,15 @@ export function StatusSelect({
   value?: BinaryStatus | "";
   onChange: (value: any) => void;
 }) {
-  return <Select value={value} options={statusOptions} onChange={onChange} style={{ width: 120 }} />;
+  return (
+    <Select
+      aria-label="筛选状态"
+      value={value}
+      options={statusOptions}
+      onChange={onChange}
+      style={{ width: 120 }}
+    />
+  );
 }
 
 export const formatTime = (value?: string) => value || "—";

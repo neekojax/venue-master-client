@@ -78,6 +78,19 @@
 .authz-principal-actions .ant-btn {
   padding-inline: 4px;
 }
+.authz-organization-switch.ant-segmented {
+  padding: 3px;
+  background: #edf1f6;
+  border-radius: 7px;
+}
+.authz-organization-switch .ant-segmented-item-label {
+  padding-inline: 12px;
+  line-height: 28px;
+}
+.authz-organization-switch .ant-segmented-item-selected {
+  color: #0958d9;
+  font-weight: 600;
+}
 .authz-code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
@@ -832,4 +845,19 @@
   .authz-version {
     width: 100%;
   }
+}
+.admin-list-heading h2 { margin: 0; color: #182c44; }
+.admin-list-tools { margin-bottom: 16px; }
+.admin-list-heading { min-height: 36px; margin-bottom: 16px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.admin-list-heading h2 { font-size: 18px; line-height: 1.4; font-weight: 600; }
+.admin-list-actions { margin-inline-start: auto; }
+.admin-list-actions > .ant-space { flex-wrap: wrap; }
+.admin-list-tools > .ant-space { padding: 10px 12px; width: 100%; background: #f6f8fb; border: 1px solid #e6ebf1; border-radius: 6px; }
+.admin-tree-tools { margin-bottom: 12px; }
+.admin-tree-tools { display: flex; justify-content: flex-end; gap: 8px; }
+.admin-permission-link { border: 0; padding: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.admin-permission-link:hover { text-decoration: underline; }
+@media (max-width: 650px) {
+  .admin-list-actions { width: 100%; margin: 4px 0; }
+  .admin-list-heading { margin-bottom: 10px; }
 }

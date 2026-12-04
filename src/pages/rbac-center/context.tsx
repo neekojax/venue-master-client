@@ -1,7 +1,36 @@
 import { createContext, useContext } from "react";
 import type { AuthzDomain, AuthzOptions, AuthzPermission, AuthzRoleTemplate } from "./api";
+import {
+  fetchEndpoints,
+  fetchFrontendRoutes,
+  fetchPermission,
+  fetchPermissions,
+  fetchPrincipalAuthorization,
+  fetchPrincipals,
+  fetchRoleAccess,
+  fetchRoleTemplates,
+} from "./api";
+
+export const platformReader = {
+  fetchEndpoints,
+  fetchFrontendRoutes,
+  fetchPermission,
+  fetchPermissions,
+  fetchPrincipalAuthorization,
+  fetchPrincipals,
+  fetchRoleAccess,
+  fetchRoleTemplates,
+};
+export type DirectoryReader = typeof platformReader;
 
 export interface AuthzPageContextValue {
+  reader: DirectoryReader;
+  canExport: boolean;
+  audit?: {
+    organization: string;
+    refresh: () => Promise<void>;
+    authorizeExport: () => Promise<void>;
+  };
   canManage: boolean;
   options: AuthzOptions;
   domains: AuthzDomain[];

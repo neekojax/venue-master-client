@@ -1,44 +1,114 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import {
-  ApiOutlined,
-  BranchesOutlined,
-  ProfileOutlined,
-  SafetyCertificateOutlined,
-  TeamOutlined,
-  UserSwitchOutlined,
-} from "@ant-design/icons";
+import { useQuery } from "@tanstack/react-query";
 import { Alert, Card, message, Result, Spin, Tabs } from "antd";
+import { adminSection, adminSections, userManagementMode } from "./admin-navigation";
 import {
   type AuthzDomain,
   type AuthzOptions,
   type AuthzPermission,
   type AuthzRoleTemplate,
-  fetchAuthorization,
   fetchAuthzDomains,
   fetchAuthzOptions,
   fetchPermissions,
   fetchRoleTemplates,
 } from "./api";
-import { AuthzPageProvider, defaultOptions } from "./context";
+import { auditReader, fetchAuditCatalog } from "./audit-reader";
+import { AuthzPageProvider, defaultOptions, platformReader } from "./context";
 import EndpointsTab from "./endpoints-tab";
 import OverviewTab from "./overview-tab";
 import PermissionsTab from "./permissions-tab";
 import PrincipalsTab from "./principals-tab";
 import RolesTab from "./roles-tab";
 import RoutesTab from "./routes-tab";
+import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
+import { useSettingsStore } from "@/stores";
 
 import "./index.css";
 
-import MySubmissions, { useSubmissionReceipt } from "@/pages/reviews/my-submissions";
+import { t } from "@/locales";
+import { useSubmissionReceipt } from "@/pages/reviews/my-submissions";
 
 export default function RbacCenterPage() {
-  const [searchParams] = useSearchParams();
+  const { organization, allows, isPending, error } = useOrganizationPermissions();
+  if (isPending) return <Spin className="m-6" />;
+  if (error) return <Alert type="error" showIcon message={error.message} />;
+  const mode = userManagementMode(allows);
+  if (mode === "none") return <Result status="403" title="无权查看当前组织的权限管理" />;
+  if (mode === "audit") {
+    return (
+      <AuditPermissions key={organization} organization={organization} canExport={allows("audit:export")} />
+    );
+  }
+  return (
+    <PlatformPermissions
+      key={organization}
+      canManage={allows("authz:manage")}
+      isSuperAdmin={allows("system:all")}
+    />
+  );
+}
+
+function AuditPermissions({ organization, canExport }: { organization: string; canExport: boolean }) {
+  const [messageApi, contextHolder] = message.useMessage();
+  const actor = localStorage.getItem("user_id");
+  const catalog = useQuery({
+    queryKey: ["audit-directory", actor, organization],
+    queryFn: ({ signal }) => fetchAuditCatalog(organization, false, signal),
+  });
+  const data = catalog.data;
+  const reader = useMemo(() => data && auditReader(data), [data]);
+  if (catalog.isError) return <Alert type="error" showIcon message={catalog.error.message} />;
+  if (!data || !reader) return <Spin className="m-6" />;
+  const refresh = async () => {
+    await catalog.refetch();
+  };
+  const checkScope = () => {
+    if (organization !== useSettingsStore.getState().poolType || actor !== localStorage.getItem("user_id")) {
+      throw new Error("账号或组织已切换，请重新导出");
+    }
+  };
+  const authorizeExport = async () => {
+    checkScope();
+    if (!canExport) throw new Error("没有当前组织的下载权限");
+    // 导出前由服务器重新鉴权、记录日志并核对快照，避免下载已被撤销的授权数据。
+    const current = await fetchAuditCatalog(organization, true);
+    checkScope();
+    if (current.revision !== data.revision) {
+      await refresh();
+      const reason = "组织权限已更新，请按最新数据重新导出";
+      messageApi.warning(reason);
+      throw new Error(reason);
+    }
+  };
+  return (
+    <AuthzPageProvider
+      value={{
+        reader,
+        canManage: false,
+        canExport,
+        audit: { organization, refresh, authorizeExport },
+        options: {
+          ...defaultOptions,
+          domain_resolvers: [...new Set((data.endpoints ?? []).map((e) => e.domain_resolver))].sort(),
+        },
+        domains: [{ code: organization, name: organization, wildcard: false }],
+        roles: data.roles ?? [],
+        permissions: data.permissions,
+        publishSuccess: () => {},
+        refreshMetadata: refresh,
+      }}
+    >
+      {contextHolder}
+      <DirectoryPanels key={data.revision} isSuperAdmin={false} />
+    </AuthzPageProvider>
+  );
+}
+
+function PlatformPermissions({ canManage, isSuperAdmin }: { canManage: boolean; isSuperAdmin: boolean }) {
   const showReceipt = useSubmissionReceipt();
   const [messageApi, contextHolder] = message.useMessage();
   const [loading, setLoading] = useState(true);
-  const [canRead, setCanRead] = useState(false);
-  const [canManage, setCanManage] = useState(false);
   const [options, setOptions] = useState<AuthzOptions>(defaultOptions);
   const [domains, setDomains] = useState<AuthzDomain[]>([]);
   const [roles, setRoles] = useState<AuthzRoleTemplate[]>([]);
@@ -60,12 +130,7 @@ export default function RbacCenterPage() {
   const initialize = useCallback(async () => {
     setLoading(true);
     try {
-      const snapshot = await fetchAuthorization();
-      const permissionKeys = snapshot.permissions || [];
-      const readable = permissionKeys.includes("authz:read") || permissionKeys.includes("system:all");
-      setCanRead(readable);
-      setCanManage(permissionKeys.includes("authz:manage") || permissionKeys.includes("system:all"));
-      if (readable) await refreshMetadata();
+      await refreshMetadata();
     } catch (error: any) {
       messageApi.error(error.message || "加载权限管理信息失败");
     } finally {
@@ -90,6 +155,8 @@ export default function RbacCenterPage() {
 
   const contextValue = useMemo(
     () => ({
+      reader: platformReader,
+      canExport: true,
       canManage,
       options,
       domains,
@@ -110,109 +177,36 @@ export default function RbacCenterPage() {
     );
   }
 
-  if (!canRead) {
-    return (
-      <>
-        {contextHolder}
-        <Result
-          status="403"
-          title="无权访问权限管理"
-          subTitle="当前账号缺少 authz:read 权限，请联系系统管理员。"
-        />
-      </>
-    );
-  }
-
-  const items = [
-    {
-      key: "principals",
-      label: (
-        <span>
-          <UserSwitchOutlined />
-          用户授权
-        </span>
-      ),
-      children: <PrincipalsTab />,
-    },
-    {
-      key: "roles",
-      label: (
-        <span>
-          <TeamOutlined />
-          角色模板
-        </span>
-      ),
-      children: <RolesTab />,
-    },
-    {
-      key: "permissions",
-      label: (
-        <span>
-          <SafetyCertificateOutlined />
-          权限定义
-        </span>
-      ),
-      children: <PermissionsTab />,
-    },
-    {
-      key: "endpoints",
-      label: (
-        <span>
-          <ApiOutlined />
-          API 映射
-        </span>
-      ),
-      children: <EndpointsTab />,
-    },
-    {
-      key: "routes",
-      label: (
-        <span>
-          <BranchesOutlined />
-          前端页面
-        </span>
-      ),
-      children: <RoutesTab />,
-    },
-    {
-      key: "overview",
-      label: (
-        <span>
-          <ProfileOutlined />
-          权限总览
-        </span>
-      ),
-      children: <OverviewTab />,
-    },
-  ];
-  const activeKey = items.some((item) => item.key === searchParams.get("tab"))
-    ? searchParams.get("tab")!
-    : "principals";
-
   return (
     <AuthzPageProvider value={contextValue}>
       {contextHolder}
-      <div className="authz-page">
-        {!canManage && (
-          <Alert
-            showIcon
-            type="info"
-            message="当前为只读模式"
-            description="你拥有 authz:read，但没有 authz:manage；新增、编辑、禁用和授权操作已隐藏。"
-          />
-        )}
-        <Card className="authz-main-card">
-          {canManage && activeKey === "roles" && (
-            <MySubmissions module="role-access" organization="PLATFORM" />
-          )}
-          <Tabs
-            activeKey={activeKey}
-            items={items}
-            renderTabBar={() => <></>}
-            destroyInactiveTabPane={false}
-          />
-        </Card>
-      </div>
+      <DirectoryPanels isSuperAdmin={isSuperAdmin} />
     </AuthzPageProvider>
+  );
+}
+
+function DirectoryPanels({ isSuperAdmin }: { isSuperAdmin: boolean }) {
+  const [searchParams] = useSearchParams();
+  const activeKey = adminSection(searchParams.get("tab"));
+  const panels = {
+    principals: <PrincipalsTab isSuperAdmin={isSuperAdmin} />,
+    roles: <RolesTab />,
+    routes: <RoutesTab />,
+    permissions: <PermissionsTab />,
+    endpoints: <EndpointsTab key={searchParams.get("permission") || "all"} />,
+    overview: <OverviewTab />,
+  };
+  const items = (Object.keys(panels) as Array<keyof typeof panels>).map((key) => ({
+    key,
+    label: t(adminSections[key]),
+    children: panels[key],
+  }));
+
+  return (
+    <div className="authz-page">
+      <Card className="authz-main-card">
+        <Tabs activeKey={activeKey} items={items} renderTabBar={() => <></>} destroyInactiveTabPane={false} />
+      </Card>
+    </div>
   );
 }

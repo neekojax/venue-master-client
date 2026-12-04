@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ApartmentOutlined,
   CheckCircleFilled,
   DeleteOutlined,
   DownOutlined,
   EyeOutlined,
   FilePdfOutlined,
+  GlobalOutlined,
   KeyOutlined,
   MinusCircleOutlined,
   PlusOutlined,
@@ -20,6 +22,7 @@ import {
   message,
   Modal,
   Popconfirm,
+  Segmented,
   Select,
   Space,
   Switch,
@@ -39,19 +42,15 @@ import {
   createUser,
   deleteAssignment,
   deleteUser,
-  fetchEndpoints,
-  fetchFrontendRoutes,
-  fetchPermission,
-  fetchPrincipalAuthorization,
-  fetchPrincipals,
   type FrontendRequirement,
   type FrontendRoute,
   setUserEnabled,
   updateAssignment,
   updateUserPassword,
 } from "./api";
-import { cleanParams, FilterBar, RiskTag, StatusTag } from "./common";
-import { useAuthzPage } from "./context";
+import { FilterBar, RiskTag, StatusTag } from "./common";
+import { type DirectoryReader, useAuthzPage } from "./context";
+import { matchesPerson, memberScopes } from "./directory";
 import { ModuleIcon, NavigationIcon } from "./navigation-icons";
 import { exportMatrixPdf, type MatrixPdfSection } from "./pdf-export";
 import {
@@ -62,6 +61,21 @@ import {
   resourceName,
 } from "./permission-catalog";
 import { groupRoutes, parentRoutePaths, routeClickPath, routeDepth } from "./route-catalog";
+import { useSettingsStore } from "@/stores";
+
+type AssignmentRow = AuthzAssignment | { role_template_id: "basic-user"; children: AuthzAssignment[] };
+
+const basicGroupKey = "basic-user-group";
+
+// 基础用户按组织合并展示，展开后仍用各条授权的真实 ID 操作。
+function groupBasicAssignments(assignments: AuthzAssignment[]): AssignmentRow[] {
+  const basic = assignments.filter((grant) => grant.role_template_id === "basic-user");
+  if (basic.length < 2) return assignments;
+  return [
+    { role_template_id: "basic-user", children: basic },
+    ...assignments.filter((grant) => grant.role_template_id !== "basic-user"),
+  ];
+}
 
 const wildcardRoles = new Set(["system-super-admin", "organization-readonly"]);
 
@@ -86,7 +100,9 @@ const publicModeLabels: Record<string, string> = {
 };
 
 // 拉取全部启用接口，导出时按用户权限本地匹配（避免逐权限请求）。
-const loadAllEndpoints = async (): Promise<AuthzEndpoint[]> => {
+const loadAllEndpoints = async (
+  fetchEndpoints: DirectoryReader["fetchEndpoints"],
+): Promise<AuthzEndpoint[]> => {
   const items: AuthzEndpoint[] = [];
   let page = 1;
   let total = 0;
@@ -100,8 +116,49 @@ const loadAllEndpoints = async (): Promise<AuthzEndpoint[]> => {
   return items;
 };
 
-export default function PrincipalsTab() {
-  const { canManage, domains, roles, permissions, publishSuccess } = useAuthzPage();
+type PdfGrant = Pick<AuthzAssignment, "role_template_id" | "domain" | "enabled">;
+
+export default function PrincipalsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
+  const organization = useSettingsStore((state) => state.poolType);
+  const [allOrganizations, setAllOrganizations] = useState(false);
+  const scopeDomain = isSuperAdmin && allOrganizations ? undefined : organization;
+  return (
+    <PrincipalDirectory
+      key={scopeDomain ?? "*"}
+      scopeDomain={scopeDomain}
+      scopeSwitch={
+        isSuperAdmin && (
+          <Segmented
+            className="authz-organization-switch"
+            aria-label="用户管理范围"
+            value={scopeDomain === undefined ? "all" : "current"}
+            onChange={(value) => setAllOrganizations(value === "all")}
+            options={[
+              { value: "current", label: "当前组织", icon: <ApartmentOutlined /> },
+              { value: "all", label: "全部组织", icon: <GlobalOutlined /> },
+            ]}
+          />
+        )
+      }
+    />
+  );
+}
+
+function PrincipalDirectory({
+  scopeDomain,
+  scopeSwitch,
+}: {
+  scopeDomain?: string;
+  scopeSwitch: React.ReactNode;
+}) {
+  const { canManage, domains, roles, permissions, publishSuccess, reader, audit, canExport } = useAuthzPage();
+  const {
+    fetchEndpoints,
+    fetchFrontendRoutes,
+    fetchPermission,
+    fetchPrincipalAuthorization,
+    fetchPrincipals,
+  } = reader;
   const [messageApi, contextHolder] = message.useMessage();
   const [rows, setRows] = useState<AuthzPrincipal[]>([]);
   const [loading, setLoading] = useState(false);
@@ -109,12 +166,16 @@ export default function PrincipalsTab() {
   const currentUserId = localStorage.getItem("user_id");
   const [exportingUsers, setExportingUsers] = useState(false);
   const [exportingUserId, setExportingUserId] = useState<string | null>(null);
+  const hasScope =
+    scopeDomain === undefined || domains.some((item) => !item.wildcard && item.code === scopeDomain);
+  const canChangeGrant = (grant: AuthzAssignment) =>
+    scopeDomain === undefined || grant.domain === scopeDomain;
+  const pdfBusy = exportingUsers || exportingUserId !== null;
   const [keyword, setKeyword] = useState("");
   const [queryKeyword, setQueryKeyword] = useState("");
-  const [domainFilter, setDomainFilter] = useState<string[]>([]);
+  const [expandedUsers, setExpandedUsers] = useState(new Set<string>());
   const [roleFilter, setRoleFilter] = useState<string[]>([]);
   const [grantOpen, setGrantOpen] = useState(false);
-  const [grantAccounts, setGrantAccounts] = useState<AuthzPrincipal[]>([]);
   const [userOpen, setUserOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [selectedPrincipal, setSelectedPrincipal] = useState<AuthzPrincipal | null>(null);
@@ -135,8 +196,8 @@ export default function PrincipalsTab() {
   >({});
   const [expandedPermissions, setExpandedPermissions] = useState<string[]>([]);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [basicGrantsExpanded, setBasicGrantsExpanded] = useState(false);
   const [managePrincipal, setManagePrincipal] = useState<AuthzPrincipal | null>(null);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [grantForm] = Form.useForm();
   const [userForm] = Form.useForm();
@@ -145,32 +206,23 @@ export default function PrincipalsTab() {
   const previewRequestId = useRef(0);
 
   const load = useCallback(async () => {
+    if (!hasScope) return;
     const requestId = ++loadRequestId.current;
     setLoading(true);
     try {
-      // 单个组织直接查；多选时按组织分别请求后合并去重（接口按单组织过滤）
-      const baseParams = { principal_type: "user", keyword: queryKeyword };
-      const pages =
-        domainFilter.length > 1
-          ? await Promise.all(
-              domainFilter.map((item) => fetchPrincipals(cleanParams({ ...baseParams, domain: item }))),
-            )
-          : [await fetchPrincipals(cleanParams({ ...baseParams, domain: domainFilter[0] }))];
+      const { list } = await fetchPrincipals({ principal_type: "user", scope_domain: scopeDomain });
       if (requestId !== loadRequestId.current) return;
-      const merged = new Map<string, AuthzPrincipal>();
-      pages.forEach((page) =>
-        (page.list || []).forEach((item) => {
-          if (item.principal_type !== "user") return;
-          const previous = merged.get(item.principal_id);
-          merged.set(
-            item.principal_id,
-            previous
-              ? { ...previous, assignments: [...(previous.assignments || []), ...(item.assignments || [])] }
-              : item,
-          );
-        }),
-      );
-      const nextRows = [...merged.values()];
+      const people = (list || []).filter((item) => item.principal_type === "user");
+      // 部署切换期间，即使旧接口忽略范围参数也不会把其他组织显示在本页。
+      const nextRows =
+        scopeDomain === undefined
+          ? people
+          : people.flatMap((person) => {
+              const assignments = (person.assignments || []).filter(
+                (grant) => grant.domain === scopeDomain || grant.domain === "*",
+              );
+              return assignments.length ? [{ ...person, assignments }] : [];
+            });
       setRows(nextRows);
       setManagePrincipal((current) =>
         current
@@ -185,11 +237,30 @@ export default function PrincipalsTab() {
     } finally {
       if (requestId === loadRequestId.current) setLoading(false);
     }
-  }, [domainFilter, messageApi, queryKeyword]);
+  }, [hasScope, scopeDomain, messageApi]);
 
   useEffect(() => {
     void load();
+    return () => {
+      loadRequestId.current++;
+      previewRequestId.current++;
+    };
   }, [load]);
+
+  const visiblePeople = useMemo(() => {
+    const activeRoles = new Set(roles.filter((role) => role.status === 1).map((role) => role.id));
+    return rows.filter((person) => {
+      if (!matchesPerson(person, queryKeyword)) return false;
+      return (
+        !roleFilter.length ||
+        roleFilter.some((role) =>
+          audit
+            ? person.assignments.some((grant) => grant.role_template_id === role)
+            : memberScopes(person, role, activeRoles).length > 0,
+        )
+      );
+    });
+  }, [rows, queryKeyword, roleFilter, roles, audit]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setQueryKeyword(keyword.trim()), 300);
@@ -197,6 +268,7 @@ export default function PrincipalsTab() {
   }, [keyword]);
 
   const openGrant = (principal?: AuthzPrincipal, assignment?: AuthzAssignment) => {
+    if (!hasScope || (assignment && !canChangeGrant(assignment))) return;
     setSelectedPrincipal(principal || null);
     setEditingAssignment(assignment || null);
     grantForm.resetFields();
@@ -204,35 +276,19 @@ export default function PrincipalsTab() {
       principal_id: principal?.principal_id,
       role_template_id:
         assignment?.role_template_id || (principal?.service_principal_id ? aiRole : undefined),
-      domain: assignment ? [assignment.domain] : [],
+      domain: scopeDomain ? [scopeDomain] : assignment ? [assignment.domain] : [],
     });
     setGrantOpen(true);
   };
 
-  // 顶部新增入口也按账号映射选择授权主体，不依赖表格当前的搜索或组织筛选。
-  useEffect(() => {
-    if (!grantOpen || selectedPrincipal) return;
-    let cancelled = false;
-    setGrantAccounts([]);
-    fetchPrincipals({ principal_type: "user" })
-      .then(({ list }) => {
-        if (!cancelled) setGrantAccounts(list || []);
-      })
-      .catch(() => {
-        if (!cancelled) messageApi.error("加载可授权账号失败");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [grantOpen, selectedPrincipal, messageApi]);
-
   const grantAccountId = Form.useWatch("principal_id", grantForm);
-  const grantAccount =
-    selectedPrincipal || grantAccounts.find((item) => item.principal_id === grantAccountId);
+  const grantAccount = selectedPrincipal || rows.find((item) => item.principal_id === grantAccountId);
   const isServiceGrant = Boolean(grantAccount?.service_principal_id);
   const selectableRoles = roles.filter(
     (role) =>
-      role.status === 1 && (isServiceGrant ? role.id === aiRole : !role.builtin || humanRoleIds.has(role.id)),
+      role.status === 1 &&
+      (!scopeDomain || role.id !== "system-super-admin") &&
+      (isServiceGrant ? role.id === aiRole : !role.builtin || humanRoleIds.has(role.id)),
   );
   const selectedRoleId = Form.useWatch("role_template_id", grantForm);
   const selectedDomains: string[] = Form.useWatch("domain", grantForm) || [];
@@ -253,7 +309,7 @@ export default function PrincipalsTab() {
         return;
       }
       setSaving(true);
-      const selectedDomains: string[] = values.domain;
+      const selectedDomains: string[] = scopeDomain ? [scopeDomain] : values.domain;
       const primaryDomain =
         editingAssignment && selectedDomains.includes(editingAssignment.domain)
           ? editingAssignment.domain
@@ -262,22 +318,29 @@ export default function PrincipalsTab() {
         ? selectedDomains.filter((item) => item !== primaryDomain)
         : selectedDomains;
       if (editingAssignment) {
-        const result = await updateAssignment(editingAssignment.id, {
-          role_template_id: values.role_template_id,
-          domain: primaryDomain,
-          enabled: editingAssignment.enabled,
-        });
+        const result = await updateAssignment(
+          editingAssignment.id,
+          {
+            role_template_id: values.role_template_id,
+            domain: primaryDomain,
+            enabled: editingAssignment.enabled,
+          },
+          scopeDomain,
+        );
         completed++;
         lastVersion = result.policy_version;
         reviewId = result.review_id ?? reviewId;
       }
       for (const selectedDomain of remainingDomains) {
-        const result = await createAssignment({
-          principal_type: isServiceGrant ? "service" : "user",
-          principal_id: grantAccount.service_principal_id || grantAccount.principal_id,
-          role_template_id: values.role_template_id,
-          domain: selectedDomain,
-        });
+        const result = await createAssignment(
+          {
+            principal_type: isServiceGrant ? "service" : "user",
+            principal_id: grantAccount.service_principal_id || grantAccount.principal_id,
+            role_template_id: values.role_template_id,
+            domain: selectedDomain,
+          },
+          scopeDomain,
+        );
         completed++;
         lastVersion = result.policy_version;
         reviewId = result.review_id ?? reviewId;
@@ -303,11 +366,15 @@ export default function PrincipalsTab() {
 
   const toggleAssignment = async (assignment: AuthzAssignment, enabled: boolean) => {
     try {
-      const result = await updateAssignment(assignment.id, {
-        role_template_id: assignment.role_template_id,
-        domain: assignment.domain,
-        enabled: enabled ? 1 : 0,
-      });
+      const result = await updateAssignment(
+        assignment.id,
+        {
+          role_template_id: assignment.role_template_id,
+          domain: assignment.domain,
+          enabled: enabled ? 1 : 0,
+        },
+        scopeDomain,
+      );
       publishSuccess(result.policy_version, result.review_id);
       await load();
     } catch (error: any) {
@@ -317,7 +384,7 @@ export default function PrincipalsTab() {
 
   const revoke = async (assignment: AuthzAssignment) => {
     try {
-      const result = await deleteAssignment(assignment.id);
+      const result = await deleteAssignment(assignment.id, scopeDomain);
       publishSuccess(result.policy_version, result.review_id);
       await load();
     } catch (error: any) {
@@ -341,21 +408,39 @@ export default function PrincipalsTab() {
     code === "*" ? "全部组织" : domains.find((domain) => domain.code === code)?.name || code;
   const roleName = (id: string) => roles.find((role) => role.id === id)?.name || id;
   const routeTypeLabel = (value: string) => (value === "detail" ? "详情" : "页面");
-  const assignmentSummary = (principal: AuthzPrincipal) =>
-    (principal.assignments || [])
-      .map(
-        (assignment) =>
-          `${roleName(assignment.role_template_id)}@${domainName(assignment.domain)}${
-            assignment.enabled === 1 ? "" : "（已停用）"
-          }`,
-      )
+  const hasCurrentGrant = (person: AuthzPrincipal) =>
+    person.status === 1 &&
+    person.assignments?.some(
+      (grant) =>
+        grant.enabled === 1 &&
+        (grant.domain === "*" || grant.domain === scopeDomain) &&
+        roles.some((role) => role.id === grant.role_template_id && role.status === 1),
+    );
+  const reportGrants = (person: AuthzPrincipal, snapshot: AuthorizationSnapshot | null): PdfGrant[] =>
+    !snapshot?.scope_domain
+      ? person.assignments || []
+      : (snapshot.assignments || []).map(({ domain, role_template_id }) => ({
+          domain,
+          role_template_id,
+          enabled: 1,
+        }));
+  const showGrantOrganization = scopeDomain === undefined;
+  const pdfRoleLabel = showGrantOrganization ? "角色 / 组织" : "角色";
+  const pdfGrantColumns = showGrantOrganization ? ["组织", "角色", "状态"] : ["角色", "状态"];
+  const pdfGrantStatusColumn = pdfGrantColumns.length - 1;
+  const assignmentSummary = (grants: PdfGrant[]) =>
+    grants
+      .map((grant) => {
+        const organization = showGrantOrganization ? `@${domainName(grant.domain)}` : "";
+        const status = grant.enabled === 1 ? "" : "（已停用）";
+        return `${roleName(grant.role_template_id)}${organization}${status}`;
+      })
       .join("、") || "暂无授权";
-  const roleDomainRows = (principal: AuthzPrincipal): string[][] =>
-    (principal.assignments || []).map((assignment) => [
-      domainName(assignment.domain),
-      roleName(assignment.role_template_id),
-      assignment.enabled === 1 ? "生效" : "已停用",
-    ]);
+  const roleDomainRows = (grants: PdfGrant[]): string[][] =>
+    grants.map((grant) => {
+      const cells = [roleName(grant.role_template_id), grant.enabled === 1 ? "生效" : "已停用"];
+      return showGrantOrganization ? [domainName(grant.domain), ...cells] : cells;
+    });
   const permissionRows = (snapshot: AuthorizationSnapshot): string[][] =>
     effectivePermissionKeys(snapshot).map((key) => {
       const permission = permissions.find((item) => item.permission_key === key);
@@ -366,11 +451,15 @@ export default function PrincipalsTab() {
         permission?.risk_level || "—",
       ];
     });
-  // 可调用接口 = 权限命中的受保护接口 + 公开/签名接口（任何人可调，列出一并说明）。
+  // 本组织仅列公开接口和权限命中的受保护接口，系统间签名接口只列入完整目录。
   const endpointRows = (snapshot: AuthorizationSnapshot, endpoints: AuthzEndpoint[]): string[][] => {
     const keys = new Set(effectivePermissionKeys(snapshot));
     return endpoints
-      .filter((endpoint) => endpoint.public_mode !== "protected" || keys.has(endpoint.permission_key))
+      .filter((endpoint) =>
+        endpoint.public_mode === "protected"
+          ? keys.has("system:all") || keys.has(endpoint.permission_key)
+          : !snapshot.scope_domain || endpoint.public_mode === "public",
+      )
       .map((endpoint) => [
         endpoint.method,
         endpoint.path_pattern,
@@ -393,44 +482,61 @@ export default function PrincipalsTab() {
 
   // 一键导出所有用户的有效授权 PDF：账号总览 + 每人「角色 / 组织、有效权限、可访问页面」三个小节（书签按账号分组）。
   const handleExportUserPdf = async () => {
+    const scopeLabel = scopeDomain ?? "全部组织";
     setExportingUsers(true);
     try {
       const list: AuthzPrincipal[] = [];
       let page = 1;
       let total = 0;
       do {
-        const data = await fetchPrincipals({ page, page_size: 200, principal_type: "user" });
+        const data = await fetchPrincipals({
+          page,
+          page_size: 200,
+          principal_type: "user",
+          scope_domain: scopeDomain,
+        });
         list.push(...(data.list || []).filter((item) => item.principal_type === "user"));
         total = data.total || 0;
         if (!data.list?.length) break;
         page += 1;
       } while (list.length < total);
 
-      const [snapshots, endpoints] = await Promise.all([
+      const candidates = scopeDomain ? list.filter(hasCurrentGrant) : list;
+      const [accounts, endpoints] = await Promise.all([
         Promise.all(
-          list.map(async (item) => {
+          candidates.map(async (item) => {
             try {
-              return await fetchPrincipalAuthorization(item.principal_type, item.principal_id);
-            } catch {
-              return null;
+              const snapshot = await fetchPrincipalAuthorization(
+                item.principal_type,
+                item.principal_id,
+                scopeDomain,
+              );
+              return { item, snapshot };
+            } catch (error) {
+              if (scopeDomain) throw error;
+              return { item, snapshot: null };
             }
           }),
         ),
-        loadAllEndpoints(),
+        loadAllEndpoints(fetchEndpoints),
       ]);
 
+      const included = accounts.filter(({ snapshot }) => !scopeDomain || snapshot?.assignments?.length);
+      if (!included.length) {
+        messageApi.info("所选范围内没有可导出的用户");
+        return;
+      }
       const sections: MatrixPdfSection[] = [
         {
-          title: `一、账号总览（${list.length}）`,
-          head: ["名称", "昵称", "邮箱", "状态", "角色 / 组织", "权限数", "页面数", "接口数"],
-          body: list.map((item, index) => {
-            const snapshot = snapshots[index];
+          title: `一、账号总览（${included.length}）`,
+          head: ["名称", "昵称", "邮箱", "状态", pdfRoleLabel, "权限数", "页面数", "接口数"],
+          body: included.map(({ item, snapshot }) => {
             return [
               item.name || "—",
               item.nickname || "—",
               item.email || "—",
               item.status === 1 ? "启用" : "禁用",
-              assignmentSummary(item),
+              assignmentSummary(reportGrants(item, snapshot)),
               snapshot ? String(effectivePermissionKeys(snapshot).length) : "加载失败",
               snapshot ? String(routeRows(snapshot).length) : "—",
               snapshot ? String(endpointRows(snapshot, endpoints).length) : "—",
@@ -450,16 +556,15 @@ export default function PrincipalsTab() {
         },
       ];
 
-      list.forEach((item, index) => {
-        const snapshot = snapshots[index];
+      included.forEach(({ item, snapshot }, index) => {
         const label = userLabel(item, index);
         sections.push({
-          title: `${label} · 角色 / 组织`,
+          title: `${label} · ${pdfRoleLabel}`,
           bookmarkParent: label,
-          head: ["组织", "角色", "状态"],
-          body: roleDomainRows(item),
-          columnStyles: { 2: { cellWidth: 70 } },
-          centerColumns: [2],
+          head: pdfGrantColumns,
+          body: roleDomainRows(reportGrants(item, snapshot)),
+          columnStyles: { [pdfGrantStatusColumn]: { cellWidth: 70 } },
+          centerColumns: [pdfGrantStatusColumn],
         });
         if (!snapshot) return;
         sections.push({
@@ -497,13 +602,17 @@ export default function PrincipalsTab() {
       const stamp = new Date().toISOString().slice(0, 10);
       await exportMatrixPdf(
         sections,
-        { title: "用户权限文档", generatedAt: new Date().toLocaleString("zh-CN", { hour12: false }) },
-        `用户权限-${stamp}.pdf`,
+        {
+          title: `用户权限 · ${scopeLabel}`,
+          generatedAt: new Date().toLocaleString("zh-CN", { hour12: false }),
+        },
+        `用户权限-${scopeLabel}-${stamp}.pdf`,
+        audit?.authorizeExport,
       );
       messageApi.success("用户权限 PDF 已下载");
     } catch (error) {
       console.error(error);
-      messageApi.error("导出用户权限失败，请重试");
+      messageApi.error(error instanceof Error ? error.message : "导出用户权限失败，请重试");
     } finally {
       setExportingUsers(false);
     }
@@ -511,13 +620,18 @@ export default function PrincipalsTab() {
 
   // 导出单个用户的有效授权 PDF：账号信息 + 有效权限 + 可访问页面 + 可调用接口（从操作列触发）。
   const handleExportSingleUserPdf = async (principal: AuthzPrincipal) => {
+    const scopeLabel = scopeDomain ?? "全部组织";
     const rowKey = `${principal.principal_type}:${principal.principal_id}`;
     setExportingUserId(rowKey);
     try {
       const [snapshot, endpoints] = await Promise.all([
-        fetchPrincipalAuthorization(principal.principal_type, principal.principal_id),
-        loadAllEndpoints(),
+        fetchPrincipalAuthorization(principal.principal_type, principal.principal_id, scopeDomain),
+        loadAllEndpoints(fetchEndpoints),
       ]);
+      if (scopeDomain && !snapshot.assignments?.length) {
+        messageApi.info("该用户在当前组织没有生效的授权");
+        return;
+      }
       const sections: MatrixPdfSection[] = [
         {
           title: "一、账号信息",
@@ -527,7 +641,7 @@ export default function PrincipalsTab() {
             ["昵称", principal.nickname || "—"],
             ["邮箱", principal.email || "—"],
             ["状态", principal.status === 1 ? "启用" : "禁用"],
-            ["角色 / 组织", assignmentSummary(principal)],
+            [pdfRoleLabel, assignmentSummary(reportGrants(principal, snapshot))],
           ],
           columnStyles: { 0: { cellWidth: 90 } },
           accentFirstColumn: true,
@@ -565,16 +679,39 @@ export default function PrincipalsTab() {
       const stamp = new Date().toISOString().slice(0, 10);
       await exportMatrixPdf(
         sections,
-        { title: "用户权限文档", generatedAt: new Date().toLocaleString("zh-CN", { hour12: false }) },
-        `用户权限-${principal.name || principal.nickname || "用户"}-${stamp}.pdf`,
+        {
+          title: `用户权限 · ${scopeLabel}`,
+          generatedAt: new Date().toLocaleString("zh-CN", { hour12: false }),
+        },
+        `用户权限-${principal.name || principal.nickname || "用户"}-${scopeLabel}-${stamp}.pdf`,
+        audit?.authorizeExport,
       );
       messageApi.success(`已导出「${principal.name || principal.principal_id}」的权限 PDF`);
     } catch (error) {
       console.error(error);
-      messageApi.error("导出用户权限失败，请重试");
+      messageApi.error(error instanceof Error ? error.message : "导出用户权限失败，请重试");
     } finally {
       setExportingUserId(null);
     }
+  };
+
+  const renderPdfExport = (person?: AuthzPrincipal) => {
+    if (!canExport) return null;
+    const disabled = !hasScope || pdfBusy || Boolean(scopeDomain && person && !hasCurrentGrant(person));
+    return (
+      <Button
+        type={person ? "link" : "default"}
+        icon={<FilePdfOutlined />}
+        aria-label={person ? `导出 ${person.name} 的权限 PDF` : "导出用户权限 PDF"}
+        loading={
+          person ? exportingUserId === `${person.principal_type}:${person.principal_id}` : exportingUsers
+        }
+        disabled={disabled}
+        onClick={() => (person ? void handleExportSingleUserPdf(person) : void handleExportUserPdf())}
+      >
+        {person ? "导出" : "导出用户权限 PDF"}
+      </Button>
+    );
   };
 
   const fetchPreviewCatalog = async () => {
@@ -613,7 +750,7 @@ export default function PrincipalsTab() {
       setEndpointDetails({});
       setExpandedPermissions([]);
       const [snapshot, catalog] = await Promise.all([
-        fetchPrincipalAuthorization(principal.principal_type, principal.principal_id),
+        fetchPrincipalAuthorization(principal.principal_type, principal.principal_id, scopeDomain),
         fetchPreviewCatalog().catch(() => null),
       ]);
       if (requestId !== previewRequestId.current) return;
@@ -793,11 +930,22 @@ export default function PrincipalsTab() {
     try {
       const values = await userForm.validateFields();
       setSaving(true);
-      await createUser(values);
+      const account = await createUser(values);
       messageApi.success("账号创建成功，可继续为其分配角色和组织");
       setUserOpen(false);
       userForm.resetFields();
       await load();
+      if (scopeDomain && account.user_id) {
+        openGrant({
+          principal_type: "user",
+          principal_id: account.user_id,
+          name: values.username,
+          nickname: values.username,
+          email: values.email || "",
+          status: 1,
+          assignments: [],
+        });
+      }
     } catch (error: any) {
       if (error?.errorFields) return;
       messageApi.error(error.message || "创建账号失败");
@@ -836,6 +984,25 @@ export default function PrincipalsTab() {
     }
   };
 
+  const roleTags = (grants: AuthzAssignment[]) => {
+    const grantsByRole = new Map<string, boolean>();
+    for (const grant of grants) {
+      const id = grant.role_template_id;
+      grantsByRole.set(id, grantsByRole.get(id) === true || grant.enabled === 1);
+    }
+    if (!grantsByRole.size) return <Typography.Text type="secondary">暂无授权</Typography.Text>;
+    return (
+      <Space size={[4, 4]} wrap>
+        {Array.from(grantsByRole, ([id, enabled]) => (
+          <Tag key={id} color={enabled ? "blue" : undefined}>
+            {roleName(id)}
+            {!enabled && "（已停用）"}
+          </Tag>
+        ))}
+      </Space>
+    );
+  };
+
   const columns: ColumnsType<AuthzPrincipal> = [
     {
       title: "用户",
@@ -845,6 +1012,9 @@ export default function PrincipalsTab() {
         <Space>
           <UserOutlined />
           <Typography.Text strong>{row.name || "—"}</Typography.Text>
+          {audit && row.nickname && row.nickname !== row.name && (
+            <Typography.Text type="secondary">{row.nickname}</Typography.Text>
+          )}
         </Space>
       ),
     },
@@ -893,58 +1063,43 @@ export default function PrincipalsTab() {
       },
     },
     {
-      title: "角色 / 组织",
-      key: "assignments",
-      render: (_, row) => {
-        const groups = Object.entries(
-          (row.assignments || []).reduce<Record<string, AuthzAssignment[]>>((result, item) => {
-            (result[item.domain] ||= []).push(item);
-            return result;
-          }, {}),
-        ).sort(([left], [right]) => {
-          const order = (code: string) => {
-            const index = domains.findIndex((item) => item.code === code);
-            return index < 0 ? domains.length : index;
-          };
-          return order(left) - order(right);
-        });
-        const key = `${row.principal_type}:${row.principal_id}`;
+      title: scopeDomain === undefined ? "角色 / 组织" : "角色",
+      key: "roles",
+      render: (_, person) => {
+        const grants = person.assignments || [];
+        if (scopeDomain !== undefined || !grants.length) return roleTags(grants);
+        const groups = new Map<string, AuthzAssignment[]>();
+        for (const grant of grants) {
+          const group = groups.get(grant.domain);
+          if (group) group.push(grant);
+          else groups.set(grant.domain, [grant]);
+        }
+        const expanded = expandedUsers.has(person.principal_id);
+        const entries = [...groups];
         return (
           <div className="authz-assignment-summary">
-            {groups.length === 0 && <span className="authz-muted">暂无授权</span>}
-            {(expanded[key] ? groups : groups.slice(0, 2)).map(([code, assignments]) => {
-              const roleName = (item: AuthzAssignment) =>
-                roles.find((role) => role.id === item.role_template_id)?.name || item.role_template_id;
-              const activeNames = assignments.filter((item) => item.enabled === 1).map(roleName);
-              const inactiveNames = assignments.filter((item) => item.enabled !== 1).map(roleName);
-              const organization =
-                code === "*" ? "全部组织" : domains.find((item) => item.code === code)?.name || code;
-              return (
-                <div className="authz-assignment-row" key={code}>
-                  <span className="authz-assignment-domain" title={`${organization}（${code}）`}>
-                    {organization}
-                  </span>
-                  <div className="authz-assignment-roles">
-                    <span title={activeNames.join("、")}>
-                      {activeNames.length > 0 ? activeNames.join("、") : "无生效角色"}
-                    </span>
-                    {inactiveNames.length > 0 && (
-                      <span className="authz-assignment-inactive" title={inactiveNames.join("、")}>
-                        已停用：{inactiveNames.join("、")}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-            {groups.length > 2 && (
+            {(expanded ? entries : entries.slice(0, 2)).map(([code, assignments]) => (
+              <div className="authz-assignment-row" key={code}>
+                <span className="authz-assignment-domain">{domainName(code)}</span>
+                {roleTags(assignments)}
+              </div>
+            ))}
+            {entries.length > 2 && (
               <Button
                 type="link"
                 size="small"
                 className="authz-assignment-expand"
-                onClick={() => setExpanded((current) => ({ ...current, [key]: !current[key] }))}
+                aria-expanded={expanded}
+                onClick={() =>
+                  setExpandedUsers((previous) => {
+                    const next = new Set(previous);
+                    if (expanded) next.delete(person.principal_id);
+                    else next.add(person.principal_id);
+                    return next;
+                  })
+                }
               >
-                {expanded[key] ? "收起" : `展开其余 ${groups.length - 2} 个组织`}
+                {expanded ? "收起" : `展开其余 ${entries.length - 2} 个组织`}
               </Button>
             )}
           </div>
@@ -961,7 +1116,13 @@ export default function PrincipalsTab() {
             预览
           </Button>
           {canManage && (
-            <Button type="link" onClick={() => setManagePrincipal(row)}>
+            <Button
+              type="link"
+              onClick={() => {
+                setBasicGrantsExpanded(false);
+                setManagePrincipal(row);
+              }}
+            >
               管理授权
             </Button>
           )}
@@ -978,14 +1139,7 @@ export default function PrincipalsTab() {
               密码
             </Button>
           )}
-          <Button
-            type="link"
-            icon={<FilePdfOutlined />}
-            loading={exportingUserId === `${row.principal_type}:${row.principal_id}`}
-            onClick={() => void handleExportSingleUserPdf(row)}
-          >
-            导出
-          </Button>
+          {renderPdfExport(row)}
           {canManage && row.principal_type === "user" && (
             <Popconfirm
               title="确认删除该账号？"
@@ -1015,21 +1169,16 @@ export default function PrincipalsTab() {
     <>
       {contextHolder}
       <FilterBar
+        leading={scopeSwitch}
         keyword={keyword}
         setKeyword={setKeyword}
         onSearch={() => setQueryKeyword(keyword.trim())}
         showSearchButton={false}
-        onRefresh={() => void load()}
+        onRefresh={() => void (audit ? audit.refresh() : load())}
         placeholder="用户名或邮箱"
         extra={
-          <Space>
-            <Button
-              icon={<FilePdfOutlined />}
-              loading={exportingUsers}
-              onClick={() => void handleExportUserPdf()}
-            >
-              导出用户权限 PDF
-            </Button>
+          <Space wrap>
+            {renderPdfExport()}
             {canManage && (
               <>
                 <Button
@@ -1041,7 +1190,12 @@ export default function PrincipalsTab() {
                 >
                   新建账号
                 </Button>
-                <Button type="primary" icon={<PlusOutlined />} onClick={() => openGrant()}>
+                <Button
+                  type="primary"
+                  icon={<PlusOutlined />}
+                  disabled={!hasScope}
+                  onClick={() => openGrant()}
+                >
                   新增授权
                 </Button>
               </>
@@ -1049,34 +1203,6 @@ export default function PrincipalsTab() {
           </Space>
         }
       >
-        <Select
-          allowClear
-          mode="multiple"
-          className="authz-domain-filter"
-          value={domainFilter}
-          placeholder="全部组织"
-          maxTagCount="responsive"
-          menuItemSelectedIcon={null}
-          onChange={(values) => {
-            const next = values as string[];
-            // 「全部组织」(*) 与具体组织互斥：选具体组织时移除通配，选通配时只留通配
-            setDomainFilter((current) => {
-              if (!next.includes("*") || next.length <= 1) return next;
-              return current.includes("*") ? next.filter((item) => item !== "*") : ["*"];
-            });
-          }}
-          style={{ width: 220 }}
-          optionRender={(option) => (
-            <Space size={8} className="authz-domain-filter-option">
-              <Checkbox
-                checked={domainFilter.includes(String(option.value))}
-                style={{ pointerEvents: "none" }}
-              />
-              <span>{domainName(String(option.value))}</span>
-            </Space>
-          )}
-          options={domains.map((item) => ({ label: domainName(item.code), value: item.code }))}
-        />
         <Select
           allowClear
           mode="multiple"
@@ -1103,14 +1229,7 @@ export default function PrincipalsTab() {
         className="authz-table authz-principals-table"
         rowKey={(row) => `${row.principal_type}:${row.principal_id}`}
         columns={columns}
-        // 角色筛选在本地做：接口的 keyword 只匹配用户名/邮箱，角色信息在返回的 assignments 里
-        dataSource={
-          roleFilter.length === 0
-            ? rows
-            : rows.filter((row) =>
-                (row.assignments || []).some((item) => roleFilter.includes(item.role_template_id)),
-              )
-        }
+        dataSource={visiblePeople}
         loading={loading}
         pagination={{
           pageSize: 20,
@@ -1135,57 +1254,109 @@ export default function PrincipalsTab() {
           </Button>
         }
       >
-        <Table<AuthzAssignment>
-          rowKey="id"
-          dataSource={managePrincipal?.assignments || []}
+        <Table<AssignmentRow>
+          rowKey={(row) => ("children" in row ? basicGroupKey : row.id)}
+          dataSource={
+            scopeDomain
+              ? managePrincipal?.assignments || []
+              : groupBasicAssignments(managePrincipal?.assignments || [])
+          }
+          expandable={{
+            showExpandColumn: false,
+            expandedRowKeys: basicGrantsExpanded ? [basicGroupKey] : [],
+          }}
           pagination={false}
           size="small"
           columns={[
             {
               title: "组织",
-              dataIndex: "domain",
-              render: (value) => (
-                <Tag color={value === "*" ? "gold" : "blue"}>{value === "*" ? "全部组织" : value}</Tag>
+              key: "domain",
+              render: (_, row) => (
+                <Space size={[4, 4]} wrap>
+                  {("children" in row ? row.children : [row]).map((grant) => (
+                    <Tag
+                      key={grant.id}
+                      style={{ marginInlineEnd: 0 }}
+                      color={
+                        grant.enabled !== 1
+                          ? "default"
+                          : !scopeDomain && grant.domain === "*"
+                            ? "gold"
+                            : "blue"
+                      }
+                    >
+                      {scopeDomain ?? (grant.domain === "*" ? "全部组织" : grant.domain)}
+                      {grant.enabled !== 1 && "（已停用）"}
+                    </Tag>
+                  ))}
+                </Space>
               ),
             },
             {
               title: "角色",
               dataIndex: "role_template_id",
+              width: 120,
               render: (value) => (
                 <Tooltip title={value}>{roles.find((role) => role.id === value)?.name || value}</Tooltip>
               ),
             },
             {
               title: "状态",
-              dataIndex: "enabled",
-              render: (_, item) => (
-                <Switch
-                  checked={item.enabled === 1}
-                  onChange={(checked) => void toggleAssignment(item, checked)}
-                />
-              ),
+              key: "enabled",
+              width: 94,
+              render: (_, item) => {
+                if ("children" in item) {
+                  const active = item.children.filter((grant) => grant.enabled === 1).length;
+                  if (active === 0 || active === item.children.length)
+                    return <StatusTag value={active > 0 ? 1 : 0} />;
+                  return <Tag color="gold">部分启用</Tag>;
+                }
+                if (!canChangeGrant(item)) return <StatusTag value={item.enabled} />;
+                return (
+                  <Switch
+                    aria-label={`${domainName(item.domain)}的${roleName(item.role_template_id)}授权状态`}
+                    checked={item.enabled === 1}
+                    onChange={(checked) => void toggleAssignment(item, checked)}
+                  />
+                );
+              },
             },
             {
               title: "操作",
-              render: (_, item) => (
-                <Space>
-                  <Button type="link" onClick={() => managePrincipal && openGrant(managePrincipal, item)}>
-                    编辑
-                  </Button>
-                  <Popconfirm
-                    title={`撤销 ${managePrincipal?.name} 在${domainName(item.domain)}的「${roleName(item.role_template_id)}」？`}
-                    description="生效后，这条授权将从列表移除，审计日志保留撤销记录。"
-                    okText="确认撤销"
-                    cancelText="取消"
-                    okButtonProps={{ danger: true }}
-                    onConfirm={() => revoke(item)}
+              key: "actions",
+              width: 150,
+              render: (_, item) =>
+                "children" in item ? (
+                  <Button
+                    type="link"
+                    aria-expanded={basicGrantsExpanded}
+                    onClick={() => setBasicGrantsExpanded((open) => !open)}
                   >
-                    <Button type="link" danger>
-                      撤销
+                    {basicGrantsExpanded ? "收起组织" : "按组织管理"}
+                  </Button>
+                ) : !canChangeGrant(item) ? (
+                  <Tooltip title="请切换到全部组织管理这条授权">
+                    <Typography.Text type="secondary">只读</Typography.Text>
+                  </Tooltip>
+                ) : (
+                  <Space>
+                    <Button type="link" onClick={() => managePrincipal && openGrant(managePrincipal, item)}>
+                      编辑
                     </Button>
-                  </Popconfirm>
-                </Space>
-              ),
+                    <Popconfirm
+                      title={`撤销 ${managePrincipal?.name} 在${domainName(item.domain)}的「${roleName(item.role_template_id)}」？`}
+                      description="生效后，这条授权将从列表移除，审计日志保留撤销记录。"
+                      okText="确认撤销"
+                      cancelText="取消"
+                      okButtonProps={{ danger: true }}
+                      onConfirm={() => revoke(item)}
+                    >
+                      <Button type="link" danger>
+                        撤销
+                      </Button>
+                    </Popconfirm>
+                  </Space>
+                ),
             },
           ]}
         />
@@ -1206,7 +1377,7 @@ export default function PrincipalsTab() {
               showSearch
               disabled={Boolean(selectedPrincipal)}
               placeholder="搜索用户名或用户 ID"
-              options={(selectedPrincipal ? [selectedPrincipal] : grantAccounts).map((item) => ({
+              options={(selectedPrincipal ? [selectedPrincipal] : rows).map((item) => ({
                 label: item.name,
                 value: item.principal_id,
               }))}
@@ -1215,16 +1386,15 @@ export default function PrincipalsTab() {
               }
               onChange={(id) =>
                 grantForm.setFieldsValue({
-                  role_template_id: grantAccounts.find((item) => item.principal_id === id)
-                    ?.service_principal_id
+                  role_template_id: rows.find((item) => item.principal_id === id)?.service_principal_id
                     ? aiRole
                     : undefined,
-                  domain: [],
+                  domain: scopeDomain ? [scopeDomain] : [],
                 })
               }
             />
           </Form.Item>
-          <Form.Item name="role_template_id" label="角色模板" rules={[{ required: true }]}>
+          <Form.Item name="role_template_id" label="角色" rules={[{ required: true }]}>
             <Select
               showSearch
               optionFilterProp="label"
@@ -1243,34 +1413,40 @@ export default function PrincipalsTab() {
               }}
             />
           </Form.Item>
-          <Form.Item
-            name="domain"
-            label="组织"
-            rules={[{ required: true, type: "array", min: 1, message: "请至少选择一个组织" }]}
-            extra={
-              editingAssignment
-                ? "当前分配更新为所选组织之一，其他组织将新增分配。"
-                : "每个组织会分别创建一条授权。"
-            }
-          >
-            <Select
-              mode="multiple"
-              showSearch
-              optionFilterProp="label"
-              placeholder="请选择组织，可多选"
-              menuItemSelectedIcon={null}
-              optionRender={(option) => (
-                <Space size={8}>
-                  <Checkbox
-                    checked={selectedDomains.includes(String(option.value))}
-                    style={{ pointerEvents: "none" }}
-                  />
-                  <span>{option.label}</span>
-                </Space>
-              )}
-              options={availableDomains.map((item) => ({ label: item.name, value: item.code }))}
-            />
-          </Form.Item>
+          {scopeDomain ? (
+            <Form.Item label="组织">
+              <Tag color="blue">{scopeDomain}</Tag>
+            </Form.Item>
+          ) : (
+            <Form.Item
+              name="domain"
+              label="组织"
+              rules={[{ required: true, type: "array", min: 1, message: "请至少选择一个组织" }]}
+              extra={
+                editingAssignment
+                  ? "当前分配更新为所选组织之一，其他组织将新增分配。"
+                  : "每个组织会分别创建一条授权。"
+              }
+            >
+              <Select
+                mode="multiple"
+                showSearch
+                optionFilterProp="label"
+                placeholder="请选择组织，可多选"
+                menuItemSelectedIcon={null}
+                optionRender={(option) => (
+                  <Space size={8}>
+                    <Checkbox
+                      checked={selectedDomains.includes(String(option.value))}
+                      style={{ pointerEvents: "none" }}
+                    />
+                    <span>{option.label}</span>
+                  </Space>
+                )}
+                options={availableDomains.map((item) => ({ label: item.name, value: item.code }))}
+              />
+            </Form.Item>
+          )}
         </Form>
       </Modal>
 
@@ -1352,7 +1528,7 @@ export default function PrincipalsTab() {
               ) : (
                 selectedPrincipal?.assignments.map((assignment) => (
                   <Tag key={assignment.id} color={assignment.domain === "*" ? "blue" : undefined}>
-                    {roleName(assignment.role_template_id)}@{domainName(assignment.domain)}
+                    {roleName(assignment.role_template_id)}@{scopeDomain ?? domainName(assignment.domain)}
                     {assignment.enabled !== 1 && " · 已停用"}
                   </Tag>
                 ))

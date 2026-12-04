@@ -1,4 +1,4 @@
-import type { FrontendRoute } from "./api";
+import type { FrontendRoute, RoleFrontendRouteOption } from "./api";
 
 export function sortRoutes<T extends FrontendRoute>(routes: T[]): T[] {
   return [...routes].sort((a, b) => (a.list_order ?? 0) - (b.list_order ?? 0));
@@ -87,4 +87,20 @@ export function routeClickPath(route: FrontendRoute, routes: FrontendRoute[]): s
   }
   const tail = route.name && route.name !== menu ? [route.name] : [];
   return [head, ...middle, ...tail].filter(Boolean).join(" → ") || route.name;
+}
+
+export function routeRequirementsSatisfied(
+  route: Pick<RoleFrontendRouteOption, "requirements">,
+  selectedKeys: Set<string>,
+) {
+  const requirements = route.requirements || [];
+  if (requirements.length === 0 || requirements.some((item) => item.requirement_type === "authenticated")) {
+    return true;
+  }
+  const any = requirements.filter((item) => item.requirement_type === "any");
+  const all = requirements.filter((item) => item.requirement_type === "all");
+  return (
+    (any.length > 0 && any.some((item) => selectedKeys.has(item.permission_key))) ||
+    (all.length > 0 && all.every((item) => selectedKeys.has(item.permission_key)))
+  );
 }

@@ -7,16 +7,12 @@ import {
   type AuthzPermission,
   type AuthzRoleTemplate,
   type BinaryStatus,
-  fetchFrontendRoutes,
-  fetchPermissions,
-  fetchRoleAccess,
-  fetchRoleTemplates,
   type FrontendRequirement,
   type FrontendRoute,
   type RoleAccessData,
 } from "./api";
 import { RiskTag, StatusTag } from "./common";
-import { useAuthzPage } from "./context";
+import { type DirectoryReader, useAuthzPage } from "./context";
 import { ModuleIcon } from "./navigation-icons";
 import { exportMatrixPdf, type MatrixPdfSection } from "./pdf-export";
 import { resourceName } from "./permission-catalog";
@@ -79,7 +75,9 @@ const domainColumns: ColumnsType<AuthzDomain> = [
   { title: "说明", render: (_, item) => domainNoteOf(item.wildcard) },
 ];
 
-const loadRoutes = async (): Promise<{ list: FrontendRoute[]; requirements: FrontendRequirement[] }> => {
+const loadRoutes = async (
+  fetchFrontendRoutes: DirectoryReader["fetchFrontendRoutes"],
+): Promise<{ list: FrontendRoute[]; requirements: FrontendRequirement[] }> => {
   const list: FrontendRoute[] = [];
   const requirements: FrontendRequirement[] = [];
   let page = 1;
@@ -95,7 +93,9 @@ const loadRoutes = async (): Promise<{ list: FrontendRoute[]; requirements: Fron
   return { list, requirements };
 };
 
-const loadPermissions = async (): Promise<AuthzPermission[]> => {
+const loadPermissions = async (
+  fetchPermissions: DirectoryReader["fetchPermissions"],
+): Promise<AuthzPermission[]> => {
   const list: AuthzPermission[] = [];
   let page = 1;
   let total = 0;
@@ -109,7 +109,9 @@ const loadPermissions = async (): Promise<AuthzPermission[]> => {
   return list;
 };
 
-const loadRoles = async (): Promise<{
+const loadRoles = async (
+  fetchRoleTemplates: DirectoryReader["fetchRoleTemplates"],
+): Promise<{
   list: AuthzRoleTemplate[];
   permissions: Record<string, string[]>;
 }> => {
@@ -130,7 +132,8 @@ const loadRoles = async (): Promise<{
 
 export default function OverviewTab() {
   const [messageApi, contextHolder] = message.useMessage();
-  const { domains } = useAuthzPage();
+  const { domains, reader, audit, canExport } = useAuthzPage();
+  const { fetchFrontendRoutes, fetchPermissions, fetchRoleAccess, fetchRoleTemplates } = reader;
   const [loading, setLoading] = useState(true);
   const [accessLoading, setAccessLoading] = useState(false);
   const [accessError, setAccessError] = useState("");
@@ -168,9 +171,9 @@ export default function OverviewTab() {
     setLoading(true);
     try {
       const [routeData, permissionData, roleData] = await Promise.all([
-        loadRoutes(),
-        loadPermissions(),
-        loadRoles(),
+        loadRoutes(fetchFrontendRoutes),
+        loadPermissions(fetchPermissions),
+        loadRoles(fetchRoleTemplates),
       ]);
       const byRoute = new Map<number, FrontendRequirement[]>();
       routeData.requirements.forEach((item) =>
@@ -275,7 +278,7 @@ export default function OverviewTab() {
     );
     lines.push(
       "",
-      "## 四、权限定义",
+      "## 四、功能权限",
       "",
       "| 权限名称 | Permission Key | 模块 | 风险 | 状态 | 关联页面 |",
       "| --- | --- | --- | --- | --- | --- |",
@@ -346,8 +349,10 @@ export default function OverviewTab() {
     updatedAt,
   ]);
 
+  const exportScope = audit ? `-${audit.organization}` : "";
   const handleCopy = async () => {
     try {
+      await audit?.authorizeExport();
       await navigator.clipboard.writeText(buildMarkdown());
       messageApi.success("Markdown 已复制到剪贴板");
     } catch {
@@ -406,7 +411,7 @@ export default function OverviewTab() {
           statusColumns: [3],
         },
         {
-          title: `四、权限定义（${permissions.length}）`,
+          title: `四、功能权限（${permissions.length}）`,
           head: ["权限名称", "Permission Key", "模块", "风险", "状态", "关联页面"],
           body: permissions.map((item) => [
             item.name,
@@ -475,26 +480,34 @@ export default function OverviewTab() {
       await exportMatrixPdf(
         sections,
         {
+          title: audit ? `权限矩阵 · ${audit.organization}` : undefined,
           generatedAt: updatedAt || new Date().toLocaleString("zh-CN", { hour12: false }),
         },
-        `权限矩阵-${stamp}.pdf`,
+        `权限矩阵${exportScope}-${stamp}.pdf`,
+        audit?.authorizeExport,
       );
       messageApi.success("PDF 已下载");
     } catch (error) {
       console.error(error);
-      messageApi.error("PDF 导出失败，请重试");
+      messageApi.error(error instanceof Error ? error.message : "PDF 导出失败，请重试");
     } finally {
       setExporting(false);
     }
   };
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
+    try {
+      await audit?.authorizeExport();
+    } catch (error) {
+      messageApi.error(error instanceof Error ? error.message : "导出失败");
+      return;
+    }
     const stamp = new Date().toISOString().slice(0, 10);
     const blob = new Blob([buildMarkdown()], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `权限矩阵-${stamp}.md`;
+    link.download = `权限矩阵${exportScope}-${stamp}.md`;
     link.click();
     URL.revokeObjectURL(url);
     messageApi.success("文档已下载");
@@ -674,23 +687,40 @@ export default function OverviewTab() {
           {updatedAt && ` 数据时间：${updatedAt}`}
         </Typography.Text>
         <Space wrap>
-          <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
+          <Button
+            icon={<ReloadOutlined />}
+            onClick={() => void (audit ? audit.refresh() : load())}
+            loading={loading}
+          >
             刷新
           </Button>
-          <Button icon={<CopyOutlined />} onClick={() => void handleCopy()} disabled={loading}>
-            复制 Markdown
-          </Button>
-          <Button
-            icon={<FilePdfOutlined />}
-            onClick={() => void handleDownloadPdf()}
-            loading={exporting}
-            disabled={loading}
-          >
-            下载 PDF
-          </Button>
-          <Button type="primary" icon={<DownloadOutlined />} onClick={handleDownload} disabled={loading}>
-            下载 Markdown
-          </Button>
+          {canExport && (
+            <>
+              <Button
+                icon={<CopyOutlined />}
+                onClick={() => void handleCopy()}
+                disabled={loading || accessLoading || !!accessError}
+              >
+                复制 Markdown
+              </Button>
+              <Button
+                icon={<FilePdfOutlined />}
+                onClick={() => void handleDownloadPdf()}
+                loading={exporting}
+                disabled={loading || accessLoading || !!accessError}
+              >
+                下载 PDF
+              </Button>
+              <Button
+                type="primary"
+                icon={<DownloadOutlined />}
+                onClick={handleDownload}
+                disabled={loading || accessLoading || !!accessError}
+              >
+                下载 Markdown
+              </Button>
+            </>
+          )}
         </Space>
       </div>
       {loading ? (
@@ -817,7 +847,7 @@ export default function OverviewTab() {
           </section>
           <section className="authz-doc-section">
             <Typography.Title level={5} className="authz-doc-section-title">
-              四、权限定义（{permissions.length}）
+              四、功能权限（{permissions.length}）
             </Typography.Title>
             <Table
               className="authz-table"

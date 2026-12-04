@@ -19,9 +19,11 @@ import { FileText, ShieldCheck, Wrench } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 import logo from "../../../public/logo_middle.png";
 import { ROUTE_PATHS } from "@/constants/common";
+import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 import { useSelector, useSettingsStore } from "@/stores";
 
 import { t } from "@/locales";
+import { adminSection, adminSections, userManagementMode } from "@/pages/rbac-center/admin-navigation";
 
 // 递归函数，找到匹配的菜单项
 const findSelectedKeys = (items: MenuProps["items"], pathname: string, path: string[] = []) => {
@@ -52,6 +54,7 @@ const SiderItems = (
   permissionRoutes: string,
   authzPermissions: string,
   showNDPoolType: string,
+  canOpenUserManagement: boolean,
   selectedKeys?: string[],
 ) => {
   const roleIds = permissionIds
@@ -63,11 +66,10 @@ const SiderItems = (
     .map((item) => item.trim())
     .filter(Boolean);
   const isSuperAdmin = permissionKeys.includes("system:all") || roleIds.includes("system-super-admin");
-  const canReadAuthz = isSuperAdmin || permissionKeys.includes("authz:read");
 
   const hasPermission = (route: string) => {
     if (route === ROUTE_PATHS.rbacCenter) {
-      return !canReadAuthz;
+      return !canOpenUserManagement || (!isSuperAdmin && !permissionRoutes.split(",").includes(route));
     }
     if (isSuperAdmin) {
       return false;
@@ -327,25 +329,34 @@ export default function SiderBar() {
   const { isDarkMode } = useTheme();
 
   const isAuthzCenter = location.pathname === ROUTE_PATHS.rbacCenter;
-  const requestedAuthzTab = new URLSearchParams(location.search).get("tab");
-  const authzTab = ["principals", "roles", "permissions", "endpoints", "routes", "overview"].includes(
-    requestedAuthzTab || "",
-  )
-    ? requestedAuthzTab!
-    : "principals";
-  const authzItems = [
-    { key: "back", icon: <ArrowLeftOutlined />, label: "返回主导航" },
-    { type: "divider" as const },
-    { key: "principals", icon: <UserSwitchOutlined />, label: "用户授权" },
-    { key: "roles", icon: <TeamOutlined />, label: "角色模板" },
-    { key: "permissions", icon: <SafetyCertificateOutlined />, label: "权限定义" },
-    { key: "endpoints", icon: <ApiOutlined />, label: "API 映射" },
-    { key: "routes", icon: <BranchesOutlined />, label: "前端页面" },
-    { key: "overview", icon: <ProfileOutlined />, label: "权限总览" },
+  const { allows } = useOrganizationPermissions();
+  const managementMode = userManagementMode(allows);
+  const authzTab = adminSection(new URLSearchParams(location.search).get("tab"));
+
+  const authzItems: MenuProps["items"] = [
+    { key: "back", icon: <ArrowLeftOutlined />, label: t("返回主导航") },
+    { type: "divider" },
+    ...(managementMode !== "none"
+      ? [
+          { key: "principals", icon: <UserSwitchOutlined />, label: t(adminSections.principals) },
+          { key: "roles", icon: <TeamOutlined />, label: t(adminSections.roles) },
+          { key: "permissions", icon: <SafetyCertificateOutlined />, label: t(adminSections.permissions) },
+          { key: "endpoints", icon: <ApiOutlined />, label: t(adminSections.endpoints) },
+          { key: "routes", icon: <BranchesOutlined />, label: t(adminSections.routes) },
+          { key: "overview", icon: <ProfileOutlined />, label: t(adminSections.overview) },
+        ]
+      : []),
   ];
   const itemList: any = isAuthzCenter
     ? authzItems
-    : SiderItems(permissionIds, permissionRoutes, authzPermissions, showNDPoolType, selectedKeys);
+    : SiderItems(
+        permissionIds,
+        permissionRoutes,
+        authzPermissions,
+        showNDPoolType,
+        managementMode !== "none",
+        selectedKeys,
+      );
 
   useEffect(() => {
     const update = (value?: string) => {
@@ -425,7 +436,7 @@ export default function SiderBar() {
           setSelectedKeys(selectedKeys);
         }}
         openKeys={openKeys}
-        onOpenChange={(openKeys) => setOpenKeys(openKeys)}
+        onOpenChange={setOpenKeys}
         className="!border-e-0"
         onClick={({ key }) => {
           if (isAuthzCenter) {

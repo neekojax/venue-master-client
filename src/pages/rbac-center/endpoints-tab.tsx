@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
 import { Button, Form, Input, message, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -7,7 +8,6 @@ import {
   type BinaryStatus,
   createEndpoint,
   deleteEndpoint,
-  fetchEndpoints,
   type PublicMode,
   updateEndpoint,
 } from "./api";
@@ -23,8 +23,11 @@ const methodColors: Record<string, string> = {
 };
 
 export default function EndpointsTab() {
-  const { canManage, options, permissions, publishSuccess } = useAuthzPage();
+  const { canManage, options, permissions, publishSuccess, reader, audit } = useAuthzPage();
+  const { fetchEndpoints } = reader;
   const [messageApi, contextHolder] = message.useMessage();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const permissionKey = searchParams.get("permission") || "";
   const [rows, setRows] = useState<AuthzEndpoint[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -53,6 +56,7 @@ export default function EndpointsTab() {
           page,
           page_size: pageSize,
           keyword: queryKeyword,
+          permission_key: permissionKey,
           method,
           domain_resolver: resolver,
           public_mode: publicMode,
@@ -63,11 +67,11 @@ export default function EndpointsTab() {
       setRows(data.list || []);
       setTotal(data.total || 0);
     } catch (error: any) {
-      if (requestId === listRequestId.current) messageApi.error(error.message || "加载 API 映射失败");
+      if (requestId === listRequestId.current) messageApi.error(error.message || "加载 接口配置失败");
     } finally {
       if (requestId === listRequestId.current) setLoading(false);
     }
-  }, [messageApi, method, page, publicMode, queryKeyword, resolver, status]);
+  }, [messageApi, method, page, publicMode, queryKeyword, resolver, status, permissionKey]);
 
   useEffect(() => {
     void load();
@@ -117,7 +121,7 @@ export default function EndpointsTab() {
       await load();
     } catch (error: any) {
       if (error?.errorFields) return;
-      messageApi.error(error.message || "保存 API 映射失败");
+      messageApi.error(error.message || "保存 接口配置失败");
     } finally {
       setSaving(false);
     }
@@ -125,13 +129,13 @@ export default function EndpointsTab() {
 
   const columns: ColumnsType<AuthzEndpoint> = [
     {
-      title: "方法",
+      title: "请求方式",
       dataIndex: "method",
       width: 85,
       render: (value) => <Tag color={methodColors[value] || "default"}>{value}</Tag>,
     },
     {
-      title: "Path Pattern",
+      title: "接口路径",
       dataIndex: "path_pattern",
       width: 300,
       render: (value) => (
@@ -141,7 +145,7 @@ export default function EndpointsTab() {
       ),
     },
     {
-      title: "Permission Key",
+      title: "所需权限",
       dataIndex: "permission_key",
       width: 220,
       render: (value) => (value ? <Tag color="blue">{value}</Tag> : "—"),
@@ -165,7 +169,7 @@ export default function EndpointsTab() {
         const systemMapping = row.path_pattern === "/authz" || row.path_pattern.startsWith("/authz/");
         return (
           <Space size={4}>
-            {systemMapping && <Tag color="red">内置映射</Tag>}
+            {systemMapping && <Tag color="red">内置接口</Tag>}
             {canManage && !systemMapping && (
               <Button type="link" icon={<EditOutlined />} onClick={() => openEdit(row)}>
                 编辑
@@ -173,7 +177,7 @@ export default function EndpointsTab() {
             )}
             {canManage && !systemMapping && (
               <Popconfirm
-                title="确认禁用该 API 映射？"
+                title="确认禁用该接口配置？"
                 description="禁用后对应业务接口在 new-only 模式下会因未登记而被拒绝。"
                 okButtonProps={{ danger: true }}
                 onConfirm={async () => {
@@ -182,7 +186,7 @@ export default function EndpointsTab() {
                     publishSuccess(result.policy_version);
                     await load();
                   } catch (error: any) {
-                    messageApi.error(error.message || "禁用映射失败");
+                    messageApi.error(error.message || "禁用接口配置失败");
                   }
                 }}
               >
@@ -208,12 +212,12 @@ export default function EndpointsTab() {
           setPage(1);
           setQueryKeyword(keyword.trim());
         }}
-        onRefresh={() => void load()}
-        placeholder="路径或 Permission Key"
+        onRefresh={() => void (audit ? audit.refresh() : load())}
+        placeholder="接口路径或权限编码"
         extra={
           canManage && (
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-              新建映射
+              登记接口
             </Button>
           )
         }
@@ -245,6 +249,18 @@ export default function EndpointsTab() {
             ...options.public_modes.map((value) => ({ label: value, value })),
           ]}
         />
+        {permissionKey && (
+          <Tag
+            closable
+            onClose={() => {
+              const next = new URLSearchParams(searchParams);
+              next.delete("permission");
+              setSearchParams(next, { replace: true });
+            }}
+          >
+            {permissions.find((item) => item.permission_key === permissionKey)?.name || permissionKey}
+          </Tag>
+        )}
         <StatusSelect value={status} onChange={setStatus} />
       </FilterBar>
       <Table
@@ -265,7 +281,7 @@ export default function EndpointsTab() {
         }}
       />
       <Modal
-        title={editing ? "编辑 API 映射" : "新建 API 映射"}
+        title={editing ? "编辑接口配置" : "登记接口"}
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         onOk={() => void save()}
@@ -275,7 +291,7 @@ export default function EndpointsTab() {
       >
         <Form form={form} layout="vertical" preserve={false}>
           <Space align="start">
-            <Form.Item name="method" label="HTTP Method" rules={[{ required: true }]}>
+            <Form.Item name="method" label="请求方式" rules={[{ required: true }]}>
               <Select
                 style={{ width: 130 }}
                 options={["GET", "POST", "PUT", "PATCH", "DELETE"].map((value) => ({ label: value, value }))}
@@ -283,7 +299,7 @@ export default function EndpointsTab() {
             </Form.Item>
             <Form.Item
               name="path_pattern"
-              label="Path Pattern"
+              label="接口路径"
               rules={[{ required: true }, { pattern: /^\//, message: "路径必须以 / 开头" }]}
             >
               <Input style={{ width: 400 }} placeholder="/devices/:id" />
@@ -294,7 +310,7 @@ export default function EndpointsTab() {
           </Form.Item>
           <Form.Item
             name="permission_key"
-            label="Permission Key"
+            label="所需权限"
             rules={[{ required: selectedMode !== "public", message: "非公开接口必须选择权限" }]}
           >
             <Select
