@@ -1,7 +1,8 @@
 import { useNavigate } from "react-router-dom";
-import { EditFilled, LogoutOutlined, UserOutlined } from "@ant-design/icons";
+import { EditFilled, LogoutOutlined, MailOutlined, UserOutlined } from "@ant-design/icons";
 import { Avatar, Dropdown, type MenuProps } from "antd";
 import Cookies from "js-cookie";
+import { useEmailVerification } from "./email-verification";
 import { ROUTE_PATHS } from "@/constants/common";
 
 import { t } from "@/locales";
@@ -10,6 +11,7 @@ import { loginOut } from "@/pages/login/api.ts";
 export default function UserAvatar() {
   const navigate = useNavigate();
   const username = localStorage.getItem("user") || localStorage.getItem("username") || t("用户");
+  const verification = useEmailVerification(username);
   const hour = new Date().getHours();
   const greeting =
     hour < 12
@@ -34,6 +36,20 @@ export default function UserAvatar() {
       disabled: true,
     },
     { type: "divider" },
+    ...(verification.applicable
+      ? [
+          {
+            key: "email",
+            label: (
+              <>
+                <MailOutlined className="mr-2" />
+                {t("邮箱认证")}
+              </>
+            ),
+            onClick: verification.show,
+          },
+        ]
+      : []),
     {
       key: "password",
       label: (
@@ -68,20 +84,23 @@ export default function UserAvatar() {
   // const apiUrl = `https://api.dicebear.com/9.x/bottts/svg?seed=${randomSeed}`;
 
   return (
-    <Dropdown menu={{ items }} trigger={["click"]} overlayStyle={{ minWidth: 280 }}>
-      <div className="flex items-center gap-2 rounded-full bg-blue-50/70 px-2 py-1 pr-3 cursor-pointer hover:bg-blue-100/70 transition-colors">
-        <Avatar
-          size={25}
-          style={{ backgroundColor: "#E9F3FF" }}
-          icon={<UserOutlined style={{ color: "#2d8cf0", fontWeight: "bold" }} />}
-        />
-        <span className="hidden sm:block max-w-[120px] truncate text-sm font-medium text-slate-700">
-          {username}
-        </span>
-      </div>
-      {/* <UserOutlined className="cursor-pointer" style={{ fontSize: 50, color: "#2d8cf0" }} /> */}
-      {/* <Avatar size={50} src={<UserOutlined />} className="cursor-pointer" /> */}
-      {/* <Avatar size={50} src={apiUrl} className="cursor-pointer" /> */}
-    </Dropdown>
+    <>
+      {verification.dialog}
+      <Dropdown menu={{ items }} trigger={["click"]} overlayStyle={{ minWidth: 280 }}>
+        <div className="flex items-center gap-2 rounded-full bg-blue-50/70 px-2 py-1 pr-3 cursor-pointer hover:bg-blue-100/70 transition-colors">
+          <Avatar
+            size={25}
+            style={{ backgroundColor: "#E9F3FF" }}
+            icon={<UserOutlined style={{ color: "#2d8cf0", fontWeight: "bold" }} />}
+          />
+          <span className="hidden sm:block max-w-[120px] truncate text-sm font-medium text-slate-700">
+            {username}
+          </span>
+        </div>
+        {/* <UserOutlined className="cursor-pointer" style={{ fontSize: 50, color: "#2d8cf0" }} /> */}
+        {/* <Avatar size={50} src={<UserOutlined />} className="cursor-pointer" /> */}
+        {/* <Avatar size={50} src={apiUrl} className="cursor-pointer" /> */}
+      </Dropdown>
+    </>
   );
 }

@@ -174,6 +174,7 @@ function PrincipalDirectory({
   const [keyword, setKeyword] = useState("");
   const [queryKeyword, setQueryKeyword] = useState("");
   const [expandedUsers, setExpandedUsers] = useState(new Set<string>());
+  const [emailFilter, setEmailFilter] = useState<"verified" | "unverified">();
   const [roleFilter, setRoleFilter] = useState<string[]>([]);
   const [grantOpen, setGrantOpen] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
@@ -251,6 +252,11 @@ function PrincipalDirectory({
     const activeRoles = new Set(roles.filter((role) => role.status === 1).map((role) => role.id));
     return rows.filter((person) => {
       if (!matchesPerson(person, queryKeyword)) return false;
+      if (
+        emailFilter &&
+        (person.service_principal_id || Boolean(person.email_verified_at) !== (emailFilter === "verified"))
+      )
+        return false;
       return (
         !roleFilter.length ||
         roleFilter.some((role) =>
@@ -260,7 +266,7 @@ function PrincipalDirectory({
         )
       );
     });
-  }, [rows, queryKeyword, roleFilter, roles, audit]);
+  }, [rows, queryKeyword, roleFilter, roles, audit, emailFilter]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setQueryKeyword(keyword.trim()), 300);
@@ -1018,7 +1024,23 @@ function PrincipalDirectory({
         </Space>
       ),
     },
-    { title: "邮箱", dataIndex: "email", width: 220, ellipsis: true, render: (v) => v || "—" },
+    {
+      title: "邮箱",
+      dataIndex: "email",
+      width: audit ? 240 : 280,
+      render: (email, person) => (
+        <div className="flex min-w-0 items-center gap-2 whitespace-nowrap">
+          <span className="truncate" title={email || undefined}>
+            {email || "—"}
+          </span>
+          {!audit && !person.service_principal_id && (
+            <Tag className="shrink-0" color={person.email_verified_at ? "green" : undefined}>
+              {person.email_verified_at ? "已验证" : email ? "待验证" : "未填写"}
+            </Tag>
+          )}
+        </div>
+      ),
+    },
     {
       title: "账号状态",
       dataIndex: "status",
@@ -1203,6 +1225,20 @@ function PrincipalDirectory({
           </Space>
         }
       >
+        {!audit && (
+          <Select
+            allowClear
+            aria-label="邮箱认证状态"
+            placeholder="邮箱认证状态"
+            style={{ minWidth: 138 }}
+            value={emailFilter}
+            onChange={setEmailFilter}
+            options={[
+              { value: "unverified", label: "未验证（含未填写）" },
+              { value: "verified", label: "已验证" },
+            ]}
+          />
+        )}
         <Select
           allowClear
           mode="multiple"

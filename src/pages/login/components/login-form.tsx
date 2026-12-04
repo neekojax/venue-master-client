@@ -67,6 +67,7 @@ export default function LoginForm() {
         // 确认返回的数据有效
         // console.log("data", data);
         // console.log("values", values);
+        sessionStorage.removeItem("email-verification-deferred");
         localStorage.setItem("user", values?.name || "");
         localStorage.setItem("user_id", data.data.id); //保存用户id
         const domain = getCookieDomain();

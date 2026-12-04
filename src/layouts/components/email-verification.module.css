@@ -1,0 +1,135 @@
+.dialog :global(.ant-modal-content) {
+  padding: 26px 28px 20px;
+  border-radius: 16px;
+}
+
+.dialog :global(.ant-modal-header) {
+  margin-bottom: 16px;
+}
+
+.heading {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding-right: 24px;
+  font-size: 20px;
+  line-height: 1.35;
+}
+
+.mailIcon,
+.verifiedIcon {
+  display: grid;
+  flex: 0 0 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 12px;
+  background: #eaf4ff;
+  color: #1677d2;
+  font-size: 21px;
+}
+
+.verifiedIcon {
+  background: #edf8f1;
+  color: #278047;
+}
+
+.description,
+.caption,
+.delivery {
+  color: #596779;
+}
+
+.description {
+  margin: 0 0 20px;
+  line-height: 1.6;
+}
+
+.label {
+  display: block;
+  margin-bottom: 7px;
+  font-weight: 600;
+}
+
+.dialog .inlineAction {
+  height: auto;
+  padding: 4px 0;
+  font-size: 13px;
+}
+
+.dialog input + .inlineAction {
+  margin-top: 4px;
+}
+
+.addressCard {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.caption,
+.delivery {
+  font-size: 13px;
+}
+
+.recipient {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #f5f8fc;
+}
+
+.dialog .code {
+  height: 46px;
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .26em;
+}
+
+.code::placeholder {
+  letter-spacing: .08em;
+}
+
+.delivery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 6px;
+}
+
+.dialog [role="alert"] {
+  margin-top: 8px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #edf0f4;
+}
+
+.actions button {
+  min-height: 36px;
+}
+
+.loading {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+
+@media (max-width: 480px) {
+  .dialog :global(.ant-modal-content) {
+    padding: 22px 20px 18px;
+  }
+}

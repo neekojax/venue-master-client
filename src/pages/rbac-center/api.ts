@@ -49,6 +49,7 @@ export interface AuthzPrincipal {
   name: string;
   nickname: string;
   email: string;
+  email_verified_at?: string;
   status: BinaryStatus;
   assignments: AuthzAssignment[];
 }
