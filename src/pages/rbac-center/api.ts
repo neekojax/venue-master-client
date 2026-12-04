@@ -268,6 +268,10 @@ export const createUser = (payload: {
   email?: string;
   password: string;
 }) => unwrap<{ user_id: string }>(fetchPost("/rbac/users", payload));
+export type AccountProfilePatch = Partial<{ username: string; nickname: string; email: string }>;
+export const updateAccountProfile = (userId: string, patch: AccountProfilePatch) =>
+  unwrap<unknown>(axiosInstance.patch(`/admin/${encoded(userId)}/profile`, patch));
+
 export const setUserEnabled = (userId: string, enabled: boolean) =>
   unwrap<unknown>(axiosInstance.patch(`/admin/${encoded(userId)}/${enabled ? "enable" : "disable"}`, {}));
 export const deleteUser = (userId: string) => unwrap<unknown>(fetchDelete(`/rbac/users/${encoded(userId)}`));

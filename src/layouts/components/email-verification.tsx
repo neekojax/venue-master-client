@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { CheckCircleOutlined, MailOutlined } from "@ant-design/icons";
 import { Alert, Button, Input, message, Modal, Spin } from "antd";
+import eventBus from "@/components/event-bus";
 
 import styles from "./email-verification.module.css";
 
@@ -32,6 +33,12 @@ export function useEmailVerification(username: string) {
   const [messageApi, holder] = message.useMessage();
   const fieldId = useId();
   const errorId = useId();
+
+  useEffect(() => {
+    const refresh = () => setAttempt((previous) => previous + 1);
+    eventBus.on("account-profile-updated", refresh);
+    return () => eventBus.off("account-profile-updated", refresh);
+  }, []);
 
   useEffect(() => {
     let active = true;

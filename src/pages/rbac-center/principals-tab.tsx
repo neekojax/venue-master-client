@@ -33,6 +33,7 @@ import {
   Typography,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import eventBus from "@/components/event-bus";
 import {
   type AuthorizationSnapshot,
   type AuthzAssignment,
@@ -51,6 +52,7 @@ import {
 import { FilterBar, RiskTag, StatusTag } from "./common";
 import { type DirectoryReader, useAuthzPage } from "./context";
 import { matchesPerson, memberScopes } from "./directory";
+import EditAccountProfile from "./edit-account-profile";
 import { ModuleIcon, NavigationIcon } from "./navigation-icons";
 import { exportMatrixPdf, type MatrixPdfSection } from "./pdf-export";
 import {
@@ -163,6 +165,7 @@ function PrincipalDirectory({
   const [rows, setRows] = useState<AuthzPrincipal[]>([]);
   const [loading, setLoading] = useState(false);
   const [changingAccount, setChangingAccount] = useState<string | null>(null);
+  const [editingProfile, setEditingProfile] = useState<AuthzPrincipal | null>(null);
   const currentUserId = localStorage.getItem("user_id");
   const [exportingUsers, setExportingUsers] = useState(false);
   const [exportingUserId, setExportingUserId] = useState<string | null>(null);
@@ -1018,7 +1021,7 @@ function PrincipalDirectory({
         <Space>
           <UserOutlined />
           <Typography.Text strong>{row.name || "—"}</Typography.Text>
-          {audit && row.nickname && row.nickname !== row.name && (
+          {row.nickname && row.nickname !== row.name && (
             <Typography.Text type="secondary">{row.nickname}</Typography.Text>
           )}
         </Space>
@@ -1131,12 +1134,17 @@ function PrincipalDirectory({
     {
       title: "操作",
       key: "actions",
-      width: 320,
+      width: canManage ? 375 : 180,
       render: (_, row) => (
-        <Space size={0} className="authz-principal-actions">
+        <Space wrap size={0} className="authz-principal-actions">
           <Button type="link" icon={<EyeOutlined />} onClick={() => void showPreview(row)}>
             预览
           </Button>
+          {canManage && row.principal_type === "user" && (
+            <Button type="link" onClick={() => setEditingProfile(row)}>
+              编辑资料
+            </Button>
+          )}
           {canManage && (
             <Button
               type="link"
@@ -1274,6 +1282,22 @@ function PrincipalDirectory({
         }}
         tableLayout="fixed"
       />
+
+      {canManage && editingProfile && (
+        <EditAccountProfile
+          person={editingProfile}
+          onCancel={() => setEditingProfile(null)}
+          onSaved={(patch) => {
+            if (editingProfile.principal_id === currentUserId) {
+              if (patch.username) localStorage.setItem("user", patch.username);
+              if (patch.username || patch.email !== undefined) eventBus.emit("account-profile-updated");
+            }
+            setEditingProfile(null);
+            messageApi.success("基本信息已保存");
+            void load();
+          }}
+        />
+      )}
 
       <Drawer
         title={`管理授权 · ${managePrincipal?.name || "用户"}`}
