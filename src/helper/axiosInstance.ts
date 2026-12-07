@@ -1,4 +1,5 @@
 // axiosInstance.ts
+import { actionHeaders } from "./auditAction";
 import axios from "axios";
 import Cookies from "js-cookie";
 import eventBus from "@/components/event-bus";
@@ -39,6 +40,11 @@ const refreshToken = async () => {
 // 请求拦截器（如果需要，可以在这里添加请求头等）
 axiosInstance.interceptors.request.use(
   (config) => {
+    if (!config.headers.has("X-Action-ID")) {
+      for (const [key, value] of Object.entries(actionHeaders())) {
+        config.headers.set(key, value);
+      }
+    }
     // 在请求中添加自定义逻辑，比如添加 token
     const token = Cookies.get("access_token");
     if (token) {
@@ -49,8 +55,9 @@ axiosInstance.interceptors.request.use(
     return config;
   },
   (error) => {
-    return Promise.reject(error);
+    throw error;
   },
+  { synchronous: true },
 );
 
 // 响应拦截器

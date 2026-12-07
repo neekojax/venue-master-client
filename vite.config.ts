@@ -1,7 +1,7 @@
 import path from "node:path";
 import process from "node:process";
 import type { HtmlTagDescriptor, Plugin } from "vite";
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, transformWithEsbuild } from "vite";
 import { compression } from "vite-plugin-compression2";
 import svgr from "vite-plugin-svgr";
 import react from "@vitejs/plugin-react-swc";
@@ -44,6 +44,16 @@ export default defineConfig(({ command, mode }) => {
     mode: buildMode,
     plugins: [
       react(),
+      {
+        name: "audit-async-context",
+        enforce: "post",
+        async transform(code, id) {
+          if (!/\/src\/.*\.[jt]sx?$/.test(id) || id.includes("/node_modules/") || !code.includes("async")) return;
+          // Native await bypasses Zone's Promise hooks. Lower async functions
+          // in application modules in dev and production, preserving modern syntax elsewhere.
+          return transformWithEsbuild(code, id, { loader: "js", target: "esnext", supported: { "async-await": false } });
+        },
+      },
       setupHtmlPlugin(buildTime, buildMode === "uat"),
       { ...compression(), apply: "build" },
       svgr({

@@ -93,7 +93,11 @@ function AssetTimelineBasis({ row }: { row: Review }) {
   );
 }
 
-export function ReviewDetails({ row, readInOrganization }: { row: Review; readInOrganization?: string }) {
+export function ReviewDetails({ row, readInOrganization, fieldLabel }: {
+  row: Review;
+  readInOrganization?: string;
+  fieldLabel?: (fieldKey: string) => string;
+}) {
   const actor = localStorage.getItem("user_id") ?? "";
   const changes = differences(row);
   const grouped = changes.some((change) => change.group);
@@ -126,7 +130,11 @@ export function ReviewDetails({ row, readInOrganization }: { row: Review; readIn
           {
             title: "字段",
             dataIndex: "field",
-            render: (field, change) => (change.poolCategory ? `${field}（${change.poolCategory}）` : field),
+            render: (field, change) => {
+              const label = fieldLabel?.(change.fieldKey) ?? field;
+              const text = change.poolCategory ? `${label}（${change.poolCategory}）` : label;
+              return fieldLabel ? <span title={change.fieldKey}>{text}</span> : text;
+            },
           },
           { title: "变更前", dataIndex: "before" },
           { title: "申请变更为", dataIndex: "after", render: (v: string) => <strong>{v}</strong> },
@@ -144,14 +152,22 @@ export function ReviewDetails({ row, readInOrganization }: { row: Review; readIn
             key: "submitted",
             label: "提交",
             children:
-              (row.applicant_name || "提交人姓名未找到") + " · " + new Date(row.created_at).toLocaleString(),
+              [
+                row.applicant_name || "提交人姓名未找到",
+                row.applicant_email !== row.applicant_name && row.applicant_email,
+                new Date(row.created_at).toLocaleString(),
+              ].filter(Boolean).join(" · "),
           },
           ...(row.decided_at
             ? [
                 {
                   key: "decided",
                   label: statuses[row.status],
-                  children: [row.reviewer_name, new Date(row.decided_at).toLocaleString()]
+                  children: [
+                    row.reviewer_name,
+                    row.reviewer_email !== row.reviewer_name && row.reviewer_email,
+                    new Date(row.decided_at).toLocaleString(),
+                  ]
                     .filter(Boolean)
                     .join(" · "),
                 },

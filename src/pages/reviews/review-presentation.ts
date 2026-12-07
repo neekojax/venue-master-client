@@ -1,4 +1,7 @@
 import { ROUTE_PATHS } from "@/constants/common";
+import { enumValueLabel, reviewObjectNames } from "./field-values";
+
+export { operationName, statuses } from "./field-values";
 
 export interface ObjectContext {
   venue_name?: string;
@@ -13,8 +16,10 @@ export interface Review {
   previous_org?: string;
   applicant: string;
   applicant_name?: string;
+  applicant_email?: string;
   reviewer: string;
   reviewer_name?: string;
+  reviewer_email?: string;
   before_context?: ObjectContext;
   after_context?: ObjectContext;
   status: string;
@@ -26,38 +31,11 @@ export interface Review {
   target_id: number;
   comment: string;
 }
-const names: Record<string, string> = {
-  venue: "场地",
-  "mining-account": "矿池账户",
-  "pool-change": "人工算力记录",
-  "asset-source": "资产同步算力",
-  "asset-pool-record": "资产接管算力",
-  assignment: "人员授权",
-  "role-access": "角色",
-};
-const actions: Record<string, string> = {
-  create: "新增",
-  update: "修改",
-  delete: "删除",
-  permissions: "修改权限",
-  access: "修改权限和页面",
-};
-export const statuses: Record<string, string> = { pending: "待审核", approved: "已批准", rejected: "已驳回" };
-export function operationName(key: string) {
-  const [kind, action] = key.split(".");
-  if (key === "mining-account.add-backup") return "添加备用矿池";
-  if (key === "venue.slack") return "修改场地 Slack 配置";
-  if (key === "role-access.delete") return "停用角色";
-  if (key === "role-access.permissions") return "修改角色权限";
-  if (key === "role-access.access") return "修改角色权限和页面";
-  if (key === "assignment.delete") return "撤销人员授权";
-  return (actions[action] ?? action ?? "") + (names[kind] ?? kind);
-}
 type Fields = Record<string, unknown>;
 function record(value: unknown): Fields {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Fields) : {};
 }
-const fieldNames: Record<string, string> = {
+export const fieldNames: Record<string, string> = {
   venue_name: "场地名称",
   venue_id: "场地",
   venue_code: "场地编号",
@@ -110,39 +88,23 @@ const fieldNames: Record<string, string> = {
   name: "角色名称",
   description: "说明",
 };
-const yesNo = ["否", "是"];
-const labels: Record<string, string[]> = {
-  owner_type: ["自营", "客户", "合资"],
-  heat_diss_mode: ["其他", "风冷", "水冷"],
-  is_overclocked: yesNo,
-  enabled: ["停用", "启用"],
-  operation_mode: ["", "代管", "托管"],
-  source_type: ["", "资产同步", "人工调整"],
-  is_cloud_power: ["普通算力", "云算力", "租赁算力", "含租赁算力", "待撤场"],
-};
 function valueText(key: string, value: unknown, kind: string, ctx?: ObjectContext): string {
   if (value === undefined) return "—";
   if (value === null) return "未设置";
   if (value === "") return "空字符串";
   if (Array.isArray(value)) return value.length ? value.join("、") : "无";
+  const enumLabel = enumValueLabel(kind, key, value);
+  if (enumLabel !== undefined) return enumLabel;
   if (typeof value === "boolean") return value ? "是" : "否";
   if (key === "venue_id") return ctx?.venue_name || "场地名称未找到";
   if (key === "pool_id") return ctx?.pool_name || "子账户号未记录";
   if (key === "role_template_id" && ctx?.role_name) return ctx.role_name;
   if (key === "principal_id" && ctx?.principal_name) return ctx.principal_name;
-  if (key === "principal_type" && value === "user") return "人员账号";
-  if (key === "domain" && value === "*") return "全部组织";
   if (typeof value === "number") {
     if (key === "hosted_machine") return value + " 台";
     if (key === "leased_power") return value + " PH/s";
     if (key === "overclock_hashrate_per_machine") return value + " TH/s";
     if (key === "theoretical_hashrate") return value + (kind.startsWith("asset-") ? " TH/s" : " PH/s");
-    if (key === "status")
-      return (
-        (kind === "mining-account" ? ["关机", "活跃", "已撤场", "入库"] : ["停用", "启用"])[value] ??
-        String(value)
-      );
-    if (labels[key]?.[value]) return labels[key][value];
   }
   return String(value);
 }
@@ -202,7 +164,7 @@ export function subject(r: Review): string {
   }
   if (kind === "venue") return "场地名称未找到";
   if (kind === "mining-account") return "子账户号未记录";
-  return r.target_id ? (names[kind] || "记录") + " #" + r.target_id : "申请未记录对象名称";
+  return r.target_id ? (reviewObjectNames[kind] || "记录") + " #" + r.target_id : "申请未记录对象名称";
 }
 
 type DifferenceScope = { group: string; recordKey?: string; poolCategory?: string };

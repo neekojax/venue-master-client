@@ -9,6 +9,7 @@ import isSameOrAfter from "dayjs/plugin/isSameOrAfter";
 import isSameOrBefore from "dayjs/plugin/isSameOrBefore";
 import * as XLSX from "xlsx";
 import { useSelector, useSettingsStore } from "@/stores";
+import { runAsPoll } from "@/helper/auditAction";
 
 import { t as i18nT } from "@/locales";
 import {
@@ -396,7 +397,7 @@ const App: React.FC = () => {
   const pollTaskStatus = useCallback(
     async (taskId: string, requestSerial: number) => {
       try {
-        const response = await fetchAllDailyStatTask(poolType, taskId);
+        const response = await runAsPoll(() => fetchAllDailyStatTask(poolType, taskId));
 
         if (requestSerial !== requestSerialRef.current) {
           return;

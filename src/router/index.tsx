@@ -1,3 +1,4 @@
+import { auditNavigation, enterAuditPage } from "@/helper/auditAction";
 import { createBrowserRouter, Navigate, type RouteObject } from "react-router-dom";
 import { ProgressBar } from "@/components/progress-bar";
 import { baseRoute } from "./modules/base";
@@ -91,6 +92,31 @@ export const router = createBrowserRouter(routes, {
   },
 });
 
-router.subscribe(({ initialized, navigation, errors }) => {
+let previousLocation = router.state.location;
+function observeLocation(state: typeof router.state) {
+  const template = state.matches.reduce((parent, { route }) => {
+    if (!route.path) return parent;
+    return route.path.startsWith("/") ? route.path : parent.replace(/\/$/, "") + "/" + route.path;
+  }, "/");
+  const { location } = state;
+  const queryChange = state.historyAction !== "POP" &&
+    previousLocation.pathname === location.pathname && previousLocation.search !== location.search;
+  previousLocation = location;
+  auditNavigation(location.key, template, location.search, queryChange);
+}
+observeLocation(router.state);
+router.subscribe((state) => {
+  observeLocation(state);
+  const { initialized, navigation, errors } = state;
   if (initialized && navigation.state === "idle" && !errors) clearRouteCssRetry();
 });
+
+const subscribe = router.subscribe.bind(router);
+router.subscribe = (listener) => {
+  let renderedKey = router.state.location.key;
+  return subscribe((state, meta) => {
+    if (renderedKey === state.location.key) return listener(state, meta);
+    renderedKey = state.location.key;
+    return enterAuditPage(() => listener(state, meta));
+  });
+};

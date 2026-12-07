@@ -711,6 +711,7 @@ function PrincipalDirectory({
       <Button
         type={person ? "link" : "default"}
         icon={<FilePdfOutlined />}
+        data-audit-export={person ? "pdf-one" : "pdf-all"}
         aria-label={person ? `导出 ${person.name} 的权限 PDF` : "导出用户权限 PDF"}
         loading={
           person ? exportingUserId === `${person.principal_type}:${person.principal_id}` : exportingUsers

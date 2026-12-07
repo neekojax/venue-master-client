@@ -16,7 +16,7 @@ export const logsRoute: RouteObject = {
     {
       index: true,
       lazy: async () => ({
-        Component: (await import("@/pages/ops-logs/list")).default,
+        Component: (await import("@/pages/action-audit")).default,
       }),
       HydrateFallback: ProgressBar,
       handle: {
