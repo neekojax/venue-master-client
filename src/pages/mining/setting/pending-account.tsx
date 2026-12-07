@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Tag } from "antd";
+
 import { reviewPath } from "@/pages/reviews/review-navigation";
-import { differences, type Difference, type Review } from "@/pages/reviews/review-presentation";
+import { type Difference, differences, type Review } from "@/pages/reviews/review-presentation";
 
 type AccountNotice = { id: number; deletion: boolean; addBackup: boolean; changes: Difference[] };
 
@@ -13,7 +14,11 @@ export function accountNotices(reviews: Review[], canEdit: boolean, canDelete: b
     const deletion = review.operation === "mining-account.delete";
     const update = review.operation === "mining-account.update";
     const addBackup = review.operation === "mining-account.add-backup";
-    if (review.status !== "pending" || !((update && canEdit) || (deletion && canDelete) || (addBackup && canCreate))) continue;
+    if (
+      review.status !== "pending" ||
+      !((update && canEdit) || (deletion && canDelete) || (addBackup && canCreate))
+    )
+      continue;
 
     const affected = new Map<number, Difference[]>();
     if (review.target_id > 0) affected.set(review.target_id, []);
@@ -60,7 +65,8 @@ export function AccountReviewCell({
             {column === "pool_name" && (
               <Link to={reviewPath(notice.id, organization)} state={{ reviewFrom: "history" }}>
                 <Tag color="gold">
-                  {notice.addBackup ? "添加备用矿池待审核" : notice.deletion ? "删除待审核" : "修改待审核"} · #{notice.id}
+                  {notice.addBackup ? "添加备用矿池待审核" : notice.deletion ? "删除待审核" : "修改待审核"} ·
+                  #{notice.id}
                 </Tag>
               </Link>
             )}

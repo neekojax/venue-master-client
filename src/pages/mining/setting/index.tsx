@@ -38,6 +38,7 @@ import dayjs, { Dayjs } from "dayjs";
 import ActionButton, { ActionButtonMode } from "@/components/action-button";
 import EditTable from "@/components/edit-table";
 import { FavoriteButton } from "@/components/FavoriteButton";
+import { accountNotices, AccountReviewCell } from "./pending-account";
 import { ROUTE_PATHS } from "@/constants/common";
 import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 import useAuthRedirect from "@/hooks/useAuthRedirect.ts";
@@ -46,9 +47,8 @@ import { useSelector, useSettingsStore } from "@/stores";
 import { exportMiningPoolListToExcel } from "@/utils/excel.ts";
 import { getShortenedLink } from "@/utils/short-link.ts";
 
-import { usePendingSubmissions } from "@/pages/reviews/use-pending-submissions";
-import { AccountReviewCell, accountNotices } from "./pending-account";
 import { useSubmissionReceipt } from "@/pages/reviews/my-submissions";
+import { usePendingSubmissions } from "@/pages/reviews/use-pending-submissions";
 
 const { Option } = Select;
 import ExcelUpload from "@/components/excel-upload";
@@ -285,7 +285,6 @@ export default function MiningSettingPage() {
   const newMutation = useMiningPoolNew();
   const updateMutation = useMiningPoolUpdate();
   const deleteMutation = useMiningPoolDelete();
-
 
   const [searchTerm, setSearchTerm] = useState(""); // 新增搜索状态;
   const [statusFilter, setStatusFilter] = useState<StatusFilterValue>(null); // 状态筛选
@@ -615,11 +614,16 @@ export default function MiningSettingPage() {
   const isMainCategory = poolCategory === "主矿池";
   const mayDeleteAccount = allows("mining-account:delete");
   const canDelete = isMainCategory && mayDeleteAccount;
-  const showBackupAction = canCreate && isMainCategory && tableData.some(
-    (row: MiningPoolTableRow) => row.pool_type === poolType && row.can_add_backup,
-  );
+  const showBackupAction =
+    canCreate &&
+    isMainCategory &&
+    tableData.some((row: MiningPoolTableRow) => row.pool_type === poolType && row.can_add_backup);
   const showMyChanges = canEdit || mayDeleteAccount || canCreate;
-  const pending = usePendingSubmissions({ module: "mining-account", organization: poolType, enabled: showMyChanges });
+  const pending = usePendingSubmissions({
+    module: "mining-account",
+    organization: poolType,
+    enabled: showMyChanges,
+  });
   const notices = useMemo(
     () => accountNotices(pending.data ?? [], canEdit, mayDeleteAccount, canCreate),
     [pending.data, canEdit, mayDeleteAccount, canCreate],
@@ -1087,9 +1091,12 @@ export default function MiningSettingPage() {
                 </Tooltip>
               )}
               {showBackupAction && record.pool_type === poolType && isMainPool && record.can_add_backup && (
-                <Button type="link" size="small"
+                <Button
+                  type="link"
+                  size="small"
                   disabled={notices.get(record.pool_id)?.some((notice) => notice.addBackup)}
-                  onClick={() => setBackupRow(record)}>
+                  onClick={() => setBackupRow(record)}
+                >
                   {t("添加备用矿池")}
                 </Button>
               )}
@@ -1190,7 +1197,11 @@ export default function MiningSettingPage() {
           const current = render ? render(value, row) : value;
           const changes = row.pool_type === poolType && notices.get(row.pool_id);
           if (!changes) return current;
-          return <AccountReviewCell column={field} notices={changes} organization={poolType}>{current}</AccountReviewCell>;
+          return (
+            <AccountReviewCell column={field} notices={changes} organization={poolType}>
+              {current}
+            </AccountReviewCell>
+          );
         },
       };
     });
@@ -1569,8 +1580,16 @@ export default function MiningSettingPage() {
         )}
 
         {showMyChanges && pending.isError && (
-          <Alert type="warning" showIcon message="本人待审核变更加载失败"
-            action={<Button type="link" size="small" onClick={() => void pending.refetch()}>重试</Button>} />
+          <Alert
+            type="warning"
+            showIcon
+            message="本人待审核变更加载失败"
+            action={
+              <Button type="link" size="small" onClick={() => void pending.refetch()}>
+                重试
+              </Button>
+            }
+          />
         )}
         {linkedPoolId !== null && linkedOrganization !== poolType ? (
           <Alert type="info" showIcon message={t("请切换到申请所属组织后查看账户")} />
@@ -1856,7 +1875,6 @@ export default function MiningSettingPage() {
 
             <CoolingModeField />
 
-
             <Form.Item<FieldType>
               label={t("是否变频")}
               name="is_overclocked"
@@ -1932,25 +1950,45 @@ export default function MiningSettingPage() {
         </Modal>
 
         {backupRow && backupRow.pool_type === poolType && canCreate && (
-          <Modal title={t("添加备用矿池")} open okText={t("提交审核")} cancelText={t("取消")}
-            confirmLoading={submittingBackup} onOk={() => backupForm.submit()}
-            onCancel={() => { if (!submittingBackup) setBackupRow(null); }}>
-            <Form form={backupForm} layout="vertical" preserve={false} onFinish={async ({ link }) => {
-              if (submittingBackup) return;
-              setSubmittingBackup(true);
-              try {
-                const result = await submitBackupPool(backupRow.pool_id, link.trim());
-                showReceipt(result.data.review_id);
-                setBackupRow(null);
-              } catch (err) {
-                backupForm.setFields([{ name: "link", errors: [err instanceof Error ? err.message : t("操作失败")] }]);
-              } finally {
-                setSubmittingBackup(false);
-              }
-            }}>
-              <Form.Item label={t("子账户")}>{backupRow.venue_name} · {backupRow.pool_name}</Form.Item>
-              <Form.Item label={t("备用链接")} name="link"
-                rules={[{ required: true, whitespace: true, message: t("请填写备用链接") }]}>
+          <Modal
+            title={t("添加备用矿池")}
+            open
+            okText={t("提交审核")}
+            cancelText={t("取消")}
+            confirmLoading={submittingBackup}
+            onOk={() => backupForm.submit()}
+            onCancel={() => {
+              if (!submittingBackup) setBackupRow(null);
+            }}
+          >
+            <Form
+              form={backupForm}
+              layout="vertical"
+              preserve={false}
+              onFinish={async ({ link }) => {
+                if (submittingBackup) return;
+                setSubmittingBackup(true);
+                try {
+                  const result = await submitBackupPool(backupRow.pool_id, link.trim());
+                  showReceipt(result.data.review_id);
+                  setBackupRow(null);
+                } catch (err) {
+                  backupForm.setFields([
+                    { name: "link", errors: [err instanceof Error ? err.message : t("操作失败")] },
+                  ]);
+                } finally {
+                  setSubmittingBackup(false);
+                }
+              }}
+            >
+              <Form.Item label={t("子账户")}>
+                {backupRow.venue_name} · {backupRow.pool_name}
+              </Form.Item>
+              <Form.Item
+                label={t("备用链接")}
+                name="link"
+                rules={[{ required: true, whitespace: true, message: t("请填写备用链接") }]}
+              >
                 <Input autoFocus />
               </Form.Item>
             </Form>

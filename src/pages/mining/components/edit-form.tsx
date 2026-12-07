@@ -103,11 +103,17 @@ export default function EditForm({ initialValues, onFormInstanceReady }: EditFor
           key={field.name}
           label={field.label}
           name={field.name}
-          rules={field.name === "backup_link" ? [] : [{
-            required: true,
-            ...(field.name === "master_link" && { type: "string" as const, whitespace: true }),
-            message: t("请输入{{label}}", { label: field.label }),
-          }]}
+          rules={
+            field.name === "backup_link"
+              ? []
+              : [
+                  {
+                    required: true,
+                    ...(field.name === "master_link" && { type: "string" as const, whitespace: true }),
+                    message: t("请输入{{label}}", { label: field.label }),
+                  },
+                ]
+          }
         >
           {field.component === Select && field.name === "venue_id" ? (
             // 使用 venueList 渲染场地选择
@@ -131,7 +137,11 @@ export default function EditForm({ initialValues, onFormInstanceReady }: EditFor
             //   </Select>
             // )
             <Input
-              placeholder={field.name === "backup_link" ? t("选填，可稍后添加") : t("请输入{{label}}", { label: field.label })}
+              placeholder={
+                field.name === "backup_link"
+                  ? t("选填，可稍后添加")
+                  : t("请输入{{label}}", { label: field.label })
+              }
               disabled={field.name === "pool_type"}
               // value={field.value}
             />

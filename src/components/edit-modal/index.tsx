@@ -32,7 +32,9 @@ export default function EditModal<T>({
       okText={okText}
       destroyOnClose
       maskClosable={false}
-      onCancel={() => { if (!loading) onCancel(); }}
+      onCancel={() => {
+        if (!loading) onCancel();
+      }}
       afterClose={() => setSubmitError("")}
       confirmLoading={loading}
       cancelButtonProps={{ disabled: loading }}
