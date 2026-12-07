@@ -15,8 +15,9 @@ import {
   Table,
   Tag,
 } from "antd";
-import type { ColumnsType } from "antd/es/table";
+import type { ColumnType } from "antd/es/table";
 import dayjs, { Dayjs } from "dayjs";
+import { type TimelineRow, withPendingColumns, withPendingRows } from "./pending-timeline";
 import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 
 import { t } from "@/locales";
@@ -29,6 +30,7 @@ import {
 } from "@/pages/mining/hook.ts";
 import type { AssetPoolRecord, AssetPoolRecordCreate, AssetPoolRecordUpdate } from "@/pages/mining/type.tsx";
 import { useSubmissionReceipt } from "@/pages/reviews/my-submissions";
+import { usePendingSubmissions } from "@/pages/reviews/use-pending-submissions";
 
 type AssetPoolRecordFormValues = {
   start_time: Dayjs;
@@ -120,19 +122,26 @@ function renderSourceTypeTag(value: number | undefined) {
 }
 
 const AssetPoolRecordHistory: React.FC = () => {
-  const { allows } = useOrganizationPermissions();
+  const { allows, organization } = useOrganizationPermissions();
   const canManage = allows("asset-pool-record:manage");
   const showReceipt = useSubmissionReceipt();
   const params = useParams<{ venueId: string; poolId: string }>();
   const venueId = Number(params.venueId);
   const poolId = String(params.poolId);
 
+  const pending = usePendingSubmissions({
+    module: "asset-pool-record",
+    organization,
+    poolId,
+    enabled: canManage,
+  });
   const { data, isLoading, isError, error } = useAssetPoolRecordList(poolId);
   const createMutation = useAssetPoolRecordCreate();
   const updateMutation = useAssetPoolRecordUpdate();
   const deleteMutation = useAssetPoolRecordDelete();
   const rebuildMutation = useAssetPoolRecordRebuild();
 
+  const [page, setPage] = useState(1);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<AssetPoolRecord | null>(null);
   const [form] = Form.useForm<AssetPoolRecordFormValues>();
@@ -223,6 +232,7 @@ const AssetPoolRecordHistory: React.FC = () => {
         showReceipt(result.data.review_id);
       } else {
         const result = await createMutation.mutateAsync(payload);
+        setPage(1);
         showReceipt(result.data.review_id);
       }
 
@@ -256,7 +266,7 @@ const AssetPoolRecordHistory: React.FC = () => {
     }
   };
 
-  const columns: ColumnsType<AssetPoolRecord> = [
+  const columns: ColumnType<TimelineRow>[] = [
     {
       title: t("开始时间"),
       dataIndex: "start_time",
@@ -409,12 +419,25 @@ const AssetPoolRecordHistory: React.FC = () => {
         />
       ) : null}
 
+      {canManage && pending.isError && (
+        <Alert
+          className="mb-2"
+          type="warning"
+          showIcon
+          message={t("待审核申请加载失败")}
+          action={
+            <Button size="small" onClick={() => void pending.refetch()}>
+              {t("重试")}
+            </Button>
+          }
+        />
+      )}
       <Table
         rowKey="id"
         loading={isLoading}
-        columns={columns}
-        dataSource={records}
-        pagination={{ pageSize: 20, showSizeChanger: true }}
+        columns={withPendingColumns(columns, organization)}
+        dataSource={withPendingRows(records, canManage ? (pending.data ?? []) : [])}
+        pagination={{ current: page, onChange: setPage, defaultPageSize: 20, showSizeChanger: true }}
         scroll={{ x: 1800 }}
       />
 

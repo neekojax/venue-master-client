@@ -31,16 +31,15 @@ const findSelectedKeys = (items: MenuProps["items"], pathname: string, path: str
   let openKeys: string[] = [];
 
   const travel = (items: MenuProps["items"], pathname: string, path: string[]) => {
-    for (const item of items!) {
-      if (item!.key === pathname) {
-        selectedKeys.push(item!.key);
-        openKeys = [...path];
+    for (const item of items ?? []) {
+      if (!item) continue;
+      if (item.key === pathname) {
+        selectedKeys.push(pathname);
+        openKeys = path;
         return;
       }
-      if ((item as any).children) {
-        path.push(item!.key as string);
-        travel((item as any).children, pathname, path);
-        path.pop();
+      if ("children" in item && item.children) {
+        travel(item.children, pathname, item.type === "group" ? path : [...path, String(item.key)]);
       }
     }
   };
@@ -55,7 +54,6 @@ const SiderItems = (
   authzPermissions: string,
   showNDPoolType: string,
   canOpenUserManagement: boolean,
-  selectedKeys?: string[],
 ) => {
   const roleIds = permissionIds
     .split(",")
@@ -255,33 +253,21 @@ const SiderItems = (
       ],
     },
     {
-      icon: selectedKeys?.includes(ROUTE_PATHS.utility) ? (
-        <Wrench size={18} />
-      ) : (
-        <Wrench size={18} style={{ color: "#bbb" }} />
-      ),
       key: ROUTE_PATHS.utility,
+      icon: <Wrench className="sidebar-tool-icon" size={18} />,
       label: t("实用工具", { context: "nav" }),
     },
     {
-      icon: selectedKeys?.includes(ROUTE_PATHS.rbacCenter) ? (
-        <ShieldCheck size={18} />
-      ) : (
-        <ShieldCheck size={18} style={{ color: "#bbb" }} />
-      ),
       key: ROUTE_PATHS.rbacCenter,
-      hidden: hasPermission(ROUTE_PATHS.rbacCenter),
+      icon: <ShieldCheck className="sidebar-tool-icon" size={18} />,
       label: t("权限管理", { context: "nav" }),
+      hidden: hasPermission(ROUTE_PATHS.rbacCenter),
     },
     {
-      icon: selectedKeys?.includes(ROUTE_PATHS.logs) ? (
-        <FileText size={18} />
-      ) : (
-        <FileText size={18} style={{ color: "#bbb" }} />
-      ),
       key: ROUTE_PATHS.logs,
-      hidden: hasPermission(ROUTE_PATHS.logs),
+      icon: <FileText className="sidebar-tool-icon" size={18} />,
       label: t("操作日志", { context: "nav" }),
+      hidden: hasPermission(ROUTE_PATHS.logs),
     },
 
     // {
@@ -304,7 +290,7 @@ const SiderItems = (
     //   label: <Link to={ROUTE_PATHS.base}>模版管理</Link>,
     //   key: ROUTE_PATHS.base,
     // },
-  ];
+  ].filter((item) => !item.hidden);
 };
 
 export default function SiderBar() {
@@ -355,7 +341,6 @@ export default function SiderBar() {
         authzPermissions,
         showNDPoolType,
         managementMode !== "none",
-        selectedKeys,
       );
 
   useEffect(() => {

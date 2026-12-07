@@ -106,7 +106,7 @@ function AuditPermissions({ organization, canExport }: { organization: string; c
 }
 
 function PlatformPermissions({ canManage, isSuperAdmin }: { canManage: boolean; isSuperAdmin: boolean }) {
-  const showReceipt = useSubmissionReceipt();
+  const showReceipt = useSubmissionReceipt("PLATFORM");
   const [messageApi, contextHolder] = message.useMessage();
   const [loading, setLoading] = useState(true);
   const [options, setOptions] = useState<AuthzOptions>(defaultOptions);

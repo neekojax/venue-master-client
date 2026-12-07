@@ -114,6 +114,7 @@ export const useAssetSiteInfoUpdateMapping = () => {
 // 获取操作日志
 export const usePoolRecordList = (poolId: string) => {
   return useQuery({
+    refetchOnMount: "always",
     queryKey: ["pool-list", poolId], // 缓存标识
     queryFn: () => fetchPoolRecordList(poolId),
   });
@@ -126,8 +127,7 @@ export const usePoolRecordCreate = () => {
     mutationFn: createPoolRecord,
     onSuccess: () => {
       // 在成功提交后，可能需要刷新 venue-templates 数据
-      // @ts-ignore
-      queryClient.invalidateQueries(["pool-list"]);
+      void queryClient.invalidateQueries({ queryKey: ["pool-list"] });
     },
     onError: (error) => {
       // 错误处理
@@ -143,8 +143,7 @@ export const usePoolRecordUpdate = () => {
     mutationFn: updatePoolRecord,
     onSuccess: () => {
       // 在成功提交后，可能需要刷新 venue-templates 数据
-      // @ts-ignore
-      queryClient.invalidateQueries(["pool-list"]);
+      void queryClient.invalidateQueries({ queryKey: ["pool-list"] });
     },
     onError: (error) => {
       // 错误处理
@@ -160,8 +159,7 @@ export const usePoolRecordDelete = () => {
     mutationFn: deletePoolRecord,
     onSuccess: () => {
       // 在成功提交后，可能需要刷新 venue-templates 数据
-      // @ts-ignore
-      queryClient.invalidateQueries(["pool-list"]);
+      void queryClient.invalidateQueries({ queryKey: ["pool-list"] });
     },
     onError: (error) => {
       // 错误处理
@@ -231,6 +229,7 @@ export const useHostRecordDelete = () => {
 
 export const useAssetPoolRecordList = (poolId: string) => {
   return useQuery({
+    refetchOnMount: "always",
     queryKey: ["asset-pool-record-list", poolId],
     queryFn: () => fetchAssetPoolRecordList(poolId),
   });
@@ -242,8 +241,7 @@ export const useAssetPoolRecordCreate = () => {
   return useMutation({
     mutationFn: createAssetPoolRecord,
     onSuccess: () => {
-      // @ts-ignore
-      queryClient.invalidateQueries(["asset-pool-record-list"]);
+      void queryClient.invalidateQueries({ queryKey: ["asset-pool-record-list"] });
     },
     onError: (error) => {
       console.error("新增资产接管记录出错:", error);
@@ -257,8 +255,7 @@ export const useAssetPoolRecordUpdate = () => {
   return useMutation({
     mutationFn: updateAssetPoolRecord,
     onSuccess: () => {
-      // @ts-ignore
-      queryClient.invalidateQueries(["asset-pool-record-list"]);
+      void queryClient.invalidateQueries({ queryKey: ["asset-pool-record-list"] });
     },
     onError: (error) => {
       console.error("更新资产接管记录出错:", error);
@@ -272,8 +269,7 @@ export const useAssetPoolRecordDelete = () => {
   return useMutation({
     mutationFn: deleteAssetPoolRecord,
     onSuccess: () => {
-      // @ts-ignore
-      queryClient.invalidateQueries(["asset-pool-record-list"]);
+      void queryClient.invalidateQueries({ queryKey: ["asset-pool-record-list"] });
     },
     onError: (error) => {
       console.error("删除资产接管记录出错:", error);
@@ -287,8 +283,7 @@ export const useAssetPoolRecordRebuild = () => {
   return useMutation({
     mutationFn: rebuildAssetPoolRecord,
     onSuccess: () => {
-      // @ts-ignore
-      queryClient.invalidateQueries(["asset-pool-record-list"]);
+      void queryClient.invalidateQueries({ queryKey: ["asset-pool-record-list"] });
     },
     onError: (error) => {
       console.error("重建资产接管记录出错:", error);

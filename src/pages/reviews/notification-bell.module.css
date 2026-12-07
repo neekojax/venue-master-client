@@ -38,6 +38,12 @@
   padding: 8px;
 }
 
+.emptyGroup {
+  padding: 6px 12px 12px;
+  color: var(--ant-color-text-secondary, #595959);
+  font-size: 13px;
+}
+
 .state {
   display: grid;
   min-height: 132px;

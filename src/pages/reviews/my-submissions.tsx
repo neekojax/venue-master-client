@@ -1,8 +1,10 @@
 import { useCallback, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Drawer, message, Modal, Space, Table, Tag } from "antd";
 import { type Review, ReviewSummary, statuses } from "./review-details";
 import { useOpenReview } from "./review-navigation";
+import { changeSummary, differences, operationName, subject } from "./review-presentation";
+import { useSelector, useSettingsStore } from "@/stores";
 
 import { fetchGet } from "@/helper/fetchHelper";
 
@@ -16,16 +18,78 @@ type SubmissionModule =
 type Scope = { module: SubmissionModule; organization: string; poolId?: string };
 type SubmissionPage = { items: Review[]; total: number };
 
-// 提交成功后立即刷新本人申请，审批前正式业务列表继续使用服务端的生效值。
-export function useSubmissionReceipt() {
+// 使用服务端保存的快照展示本次回执，操作人可以留在当前页面，也可以打开完整明细。
+function ReceiptSummary({ id, org, client }: { id: number; org: string; client: QueryClient }) {
+  const actor = localStorage.getItem("user_id") ?? "";
+  const detail = useQuery(
+    {
+      queryKey: ["review-detail", actor, org, org, String(id)],
+      queryFn: async ({ signal }): Promise<Review> =>
+        (await fetchGet("/reviews/" + id, { organization: org }, { signal })).data,
+      retry: false,
+    },
+    client,
+  );
+  const row = detail.data;
+  if (!row) return null;
+  const changes = differences(row);
+  const summary =
+    row.operation.endsWith(".update") && changes.length
+      ? changes.length <= 2
+        ? changes.map((change) => changeSummary([change])).join("，")
+        : changes
+            .slice(0, 2)
+            .map((change) => change.field)
+            .join("、") +
+          "等 " +
+          changes.length +
+          " 项变更"
+      : subject(row);
+  return (
+    <div className="text-sm text-slate-600">
+      {operationName(row.operation)} · {summary}
+    </div>
+  );
+}
+
+export function useSubmissionReceipt(scope?: string) {
   const client = useQueryClient();
+  const openReview = useOpenReview();
+  const { poolType } = useSettingsStore(useSelector(["poolType"]));
+  const org = scope ?? poolType;
   return useCallback(
     (id: number) => {
-      message.success(id ? `申请 #${id} 已提交，等待审核` : "申请已提交，等待审核");
+      if (id) {
+        const key = "submission-" + id;
+        message.success({
+          key,
+          duration: 9,
+          content: (
+            <div className="inline-block text-left align-middle">
+              <Space>
+                <strong>申请 #{id} 已提交，等待审核</strong>
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() => {
+                    message.destroy(key);
+                    openReview(id, org, "history");
+                  }}
+                >
+                  查看申请明细
+                </Button>
+              </Space>
+              <ReceiptSummary id={id} org={org} client={client} />
+            </div>
+          ),
+        });
+      } else {
+        message.success("申请已提交，等待审核");
+      }
       void client.invalidateQueries({ queryKey: ["reviews"] });
       void client.invalidateQueries({ queryKey: ["review-notifications"] });
     },
-    [client],
+    [client, openReview, org],
   );
 }
 

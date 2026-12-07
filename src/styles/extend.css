@@ -71,6 +71,12 @@
 .ant-menu-light .ant-menu-item:hover .ant-menu-title-content {
   color: #fff;
 }
+.ant-menu .ant-menu-item > .ant-menu-item-icon.sidebar-tool-icon {
+  color: #bbb;
+}
+.ant-menu .ant-menu-item:is(:hover, .ant-menu-item-selected) > .ant-menu-item-icon.sidebar-tool-icon {
+  color: #fff;
+}
 .ant-app .ant-menu-light .ant-menu-item-selected {
   transition: color 0.2s ease;
   background-color: #2d8cf0;

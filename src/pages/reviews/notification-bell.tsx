@@ -1,21 +1,22 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { BellOutlined, CloseOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Badge, Button, Empty, Pagination, Popover, Spin, Tag, Typography } from "antd";
-import { SubmissionHistory } from "./my-submissions";
 import { operationName, type Review, statuses } from "./review-details";
 import { reviewPath, useOpenReview } from "./review-navigation";
 import { noticeSummary, subject } from "./review-presentation";
-import { ROUTE_PATHS } from "@/constants/common";
 
 import styles from "./notification-bell.module.css";
 
 import { fetchGet } from "@/helper/fetchHelper";
 
-type Kind = "pending" | "result";
+type Kind = "pending" | "mine";
+const labels = { pending: "待我审核", mine: "我提交的变更" };
 type Inbox = {
-  categories: Kind[];
+  categories: ("pending" | "result")[];
+  total: number;
+  mine_has_more: boolean;
   pending: number;
   unread: number;
   items: Review[];
@@ -25,13 +26,11 @@ const noticeTime = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeS
 
 export function ReviewBell({ actor, organization }: { actor: string; organization: string }) {
   const [open, setOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
   const [kind, setKind] = useState<Kind | null>(null);
   const [page, setPage] = useState(1);
   const panelId = useId();
   const bellRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
-  const navigate = useNavigate();
   const openReview = useOpenReview();
   const requestedKind = open ? (kind ?? "recent") : null;
   const inbox = useQuery({
@@ -51,24 +50,22 @@ export function ReviewBell({ actor, organization }: { actor: string; organizatio
         })
       ).data,
     // 同一组织切换分类时保留标题和计数；列表只展示本次请求的记录。
-    placeholderData: (previous) => previous && { ...previous, items: [] },
+    placeholderData: (previous) => previous && { ...previous, groups: {}, items: [] },
     refetchInterval: (query) => (query.state.data?.categories?.length ? 60_000 : false),
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: "always",
     staleTime: 0,
   });
   const data = inbox.data;
-  const categoryCount = kind === "pending" ? data?.pending : data?.unread;
+  const categoryCount = data?.total;
   useEffect(() => {
     if (open && kind && !inbox.isPlaceholderData && categoryCount !== undefined) {
       const last = Math.max(1, Math.ceil(categoryCount / 10));
       if (page > last) setPage(last);
     }
   }, [open, kind, page, inbox.isPlaceholderData, categoryCount]);
-  const categories = data?.categories ?? [];
-  const counts = { pending: data?.pending ?? 0, result: data?.unread ?? 0 };
-  const labels = { pending: "待我审核", result: "申请结果" };
-  const visible = kind ? categories.filter((c) => c === kind) : categories.filter((c) => counts[c] > 0);
+  const categories: Kind[] = (data?.categories ?? []).map((c) => (c === "result" ? "mine" : "pending"));
+  const visible = kind ? categories.filter((c) => c === kind) : categories;
   const selectKind = (next: Kind | null) => {
     setKind(next);
     setPage(1);
@@ -142,21 +139,28 @@ export function ReviewBell({ actor, organization }: { actor: string; organizatio
         ) : (
           visible.map((category) => {
             const items = kind ? (data?.items ?? []) : (data?.groups?.[category] ?? []);
+            const hasMore = category === "mine" ? data?.mine_has_more : (data?.pending ?? 0) > items.length;
             return (
               <section key={category} aria-label={labels[category]}>
                 <div className={styles.groupHead}>
                   <strong>
-                    {labels[category]}（{counts[category]}）
+                    {labels[category]}
+                    {category === "pending" && Boolean(data?.pending) && `（${data?.pending}）`}
                   </strong>
-                  {!kind && counts[category] > items.length && (
+                  {!kind && hasMore && (
                     <Button size="small" type="link" onClick={() => selectKind(category)}>
                       查看全部
                     </Button>
                   )}
                 </div>
-                {items.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无通知" />}
+                {items.length === 0 && (
+                  <div className={styles.emptyGroup}>
+                    {category === "pending" ? "暂无待你审核的申请" : "暂无你提交的变更"}
+                  </div>
+                )}
                 <ul className={styles.list}>
                   {items.map((item) => {
+                    const decided = item.status === "approved" || item.status === "rejected";
                     const timestamp = item.decided_at ?? item.created_at;
                     return (
                       <li key={item.id}>
@@ -175,6 +179,7 @@ export function ReviewBell({ actor, organization }: { actor: string; organizatio
                                     : "processing"
                               }
                             >
+                              {item.result_unread && category === "mine" ? "未读 · " : ""}
                               {statuses[item.status]}
                             </Tag>
                           </span>
@@ -186,7 +191,9 @@ export function ReviewBell({ actor, organization }: { actor: string; organizatio
                             <span>
                               {category === "pending"
                                 ? (item.applicant_name || "经办人") + "提交"
-                                : (item.reviewer_name || "审核员") + "审核"}
+                                : decided
+                                  ? (item.reviewer_name || "审核员") + "审核"
+                                  : "我提交的"}
                             </span>
                             <time dateTime={timestamp}>{noticeTime.format(new Date(timestamp))}</time>
                           </Typography.Text>
@@ -195,12 +202,12 @@ export function ReviewBell({ actor, organization }: { actor: string; organizatio
                     );
                   })}
                 </ul>
-                {kind && counts[category] > 10 && (
+                {kind && (categoryCount ?? 0) > 10 && (
                   <div className={styles.footer}>
                     <Pagination
                       size="small"
                       current={page}
-                      total={counts[category]}
+                      total={categoryCount}
                       pageSize={10}
                       showSizeChanger={false}
                       onChange={setPage}
@@ -212,67 +219,35 @@ export function ReviewBell({ actor, organization }: { actor: string; organizatio
           })
         )}
       </div>
-      {categories.includes("result") && (
-        <div className={styles.footer}>
-          <Button
-            type="link"
-            onClick={() => {
-              setOpen(false);
-              if (
-                (localStorage.getItem("permission_routes") || "").split(",").includes(ROUTE_PATHS.reviews)
-              ) {
-                navigate(ROUTE_PATHS.reviews + "?view=mine");
-              } else {
-                setHistoryOpen(true);
-              }
-            }}
-          >
-            我提交的变更
-          </Button>
-        </div>
-      )}
     </section>
   );
   return (
-    <>
-      <Badge count={data ? data.pending + data.unread : 0} size="small">
-        <Popover
-          trigger="click"
-          placement="bottom"
-          open={open}
-          onOpenChange={changeOpen}
-          content={panel}
-          destroyOnHidden
-          afterOpenChange={(visible) => {
-            if (visible) panelRef.current?.focus({ preventScroll: true });
-          }}
-          styles={{ root: { width: "min(392px, calc(100vw - 24px))" }, body: { padding: 0 } }}
-        >
-          <Button
-            ref={bellRef}
-            type="text"
-            shape="circle"
-            icon={<BellOutlined />}
-            title="通知中心"
-            aria-label="通知中心"
-            aria-haspopup="dialog"
-            aria-expanded={open}
-            aria-controls={open ? panelId : undefined}
-          />
-        </Popover>
-      </Badge>
-      {historyOpen && categories.includes("result") && (
-        <SubmissionHistory
-          actor={actor}
-          organization={organization}
-          module="business"
-          onClose={() => {
-            setHistoryOpen(false);
-            bellRef.current?.focus();
-          }}
+    <Badge count={data ? data.pending + data.unread : 0} size="small">
+      <Popover
+        trigger="click"
+        placement="bottom"
+        open={open}
+        onOpenChange={changeOpen}
+        content={panel}
+        destroyOnHidden
+        afterOpenChange={(visible) => {
+          if (visible) panelRef.current?.focus({ preventScroll: true });
+        }}
+        styles={{ root: { width: "min(392px, calc(100vw - 24px))" }, body: { padding: 0 } }}
+      >
+        <Button
+          ref={bellRef}
+          type="text"
+          shape="circle"
+          icon={<BellOutlined />}
+          title="通知中心"
+          aria-label="通知中心"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={open ? panelId : undefined}
         />
-      )}
-    </>
+      </Popover>
+    </Badge>
   );
 }
 

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchGet } from "@/helper/fetchHelper";
 import type { Review } from "./review-presentation";
+
+import { fetchGet } from "@/helper/fetchHelper";
 
 type PendingScope = { organization: string; enabled: boolean } & (
   | { module: "pool-change" | "asset-pool-record"; poolId: string }
