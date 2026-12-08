@@ -97,18 +97,7 @@ export const reportRoute: RouteObject = {
         Component: (await import("@/pages/report/daily-report-list")).default,
       }),
       HydrateFallback: ProgressBar,
-      // handle: {
-      //   title: "场地日报",
-      //   crumb: (params: { venueId?: string }) => (
-      //     <Link to={params?.venueId ? ROUTE_PATHS.dailyReportList(params.venueId) : "/venue/daily-list"}>
-      //       场地详情
-      //     </Link>
-      //   ),
-      // },
-      // handle: {
-      //   title: "场地日报",
-      //   crumb: () => <Link to={ROUTE_PATHS.dailyReportList}>场地日报</Link>,
-      // },
+      handle: { title: t("场地日报"), crumb: () => t("场地日报") },
     },
   ],
 };

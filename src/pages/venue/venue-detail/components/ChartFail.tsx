@@ -4,15 +4,7 @@ import { LineChart } from "echarts/charts";
 import { GridComponent, TitleComponent, TooltipComponent } from "echarts/components";
 import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
-import {
-  chartRangeBadge,
-  chartTitleStyle,
-  commonAxisLabel,
-  commonAxisLine,
-  commonGrid,
-  commonSplitLine,
-  commonTooltip,
-} from "./chartTheme";
+import { commonAxisLabel, commonAxisLine, commonGrid, commonSplitLine, commonTooltip } from "./chartTheme";
 import { useVenueTrend } from "./useVenueTrend";
 import type { WeeklyChartPoint } from "./weeklyMock";
 
@@ -171,19 +163,9 @@ const WaveLineCard: React.FC<{ mode?: "day" | "week"; weeklyData?: WeeklyChartPo
   }, [mode, points]);
 
   return (
-    <>
-      <div className="flex justify-between items-center mb-4">
-        <div className="flex items-center gap-3">
-          <div>
-            <h3 style={chartTitleStyle}>{t("故障率变化曲线")}</h3>
-          </div>
-          <span style={chartRangeBadge("#dc2626")}>{mode === "week" ? t("近10周") : t("近30日")}</span>
-        </div>
-      </div>
-      <Spin spinning={loading}>
-        <div ref={domRef} style={{ width: "100%", height: 320 }} />
-      </Spin>
-    </>
+    <Spin spinning={loading}>
+      <div ref={domRef} className="venue-trend-plot" />
+    </Spin>
   );
 };
 

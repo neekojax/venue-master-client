@@ -1,29 +1,3 @@
-export const chartCardHeaderStyle = {
-  display: "flex",
-  justifyContent: "space-between",
-  alignItems: "center",
-  marginBottom: "14px",
-} as const;
-
-export const chartTitleStyle = {
-  fontSize: "1.125rem",
-  fontWeight: 600,
-  color: "#0f172a",
-} as const;
-
-export function chartRangeBadge(color: string) {
-  return {
-    display: "inline-flex",
-    alignItems: "center",
-    padding: "4px 10px",
-    borderRadius: "999px",
-    fontSize: "12px",
-    fontWeight: 600,
-    color,
-    background: `${color}14`,
-  } as const;
-}
-
 export const commonGrid = {
   left: 18,
   right: 18,

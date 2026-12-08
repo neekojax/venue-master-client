@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { CalendarOutlined, CloudOutlined, EnvironmentOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
-import { Segmented, Select, Skeleton, Spin, Tag } from "antd";
+import { Segmented, Select, Skeleton, Spin, Tabs } from "antd";
 import BasicDataChart from "./components/BasicDataChart";
 import BusinessReport from "./components/Business";
 import ChartFail from "./components/ChartFail";
@@ -84,7 +84,7 @@ const VenueDetail: React.FC = () => {
   );
 
   return (
-    <div className=" mx-auto  min-h-screen">
+    <div className="venue-detail-page mx-auto min-h-screen">
       {/* Header */}
       <header className="mb-8">
         <div className="flex items-center gap-4 mb-3 sm:justify-between">
@@ -164,54 +164,57 @@ const VenueDetail: React.FC = () => {
         </div>
       )}
       {/* 图表区域 */}
-      {localStorage.getItem("user_access_level") != "special" && (
-        <Spin spinning={loading}>
-          <ChartFee />
-        </Spin>
-      )}
-
-      <div className="venue-trend-header flex items-center justify-between mb-5 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div className="venue-trend-accent" />
-          <div>
-            <h2 className="text-xl font-semibold text-gray-900">{t("运行趋势分析")}</h2>
-            <p className="text-sm text-slate-500 mt-1">{t("从日维度与周维度观察场地运行稳定性与影响因素")}</p>
+      <div className="venue-chart-row mb-6 grid min-w-0 gap-4">
+        <section
+          aria-labelledby="venue-trend-title"
+          className="venue-trends min-w-0 rounded-xl border border-slate-200 bg-white px-4 py-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="venue-trend-title" className="text-base font-semibold text-slate-900">
+              {t("运行趋势分析")}
+            </h2>
+            <Segmented<"day" | "week">
+              aria-label={t("统计周期")}
+              value={curveMode}
+              onChange={setCurveMode}
+              options={[
+                { label: t("近30日"), value: "day" },
+                { label: t("近10周"), value: "week" },
+              ]}
+            />
           </div>
-          {curveMode === "week" ? <Tag color="processing">{t("周维度预览")}</Tag> : null}
-        </div>
-        <Segmented
-          className="venue-trend-segmented"
-          value={curveMode}
-          onChange={(value) => setCurveMode(value as "day" | "week")}
-          options={[
-            { label: t("日"), value: "day" },
-            { label: t("周"), value: "week" },
-          ]}
-        />
+          <Spin spinning={curveMode === "week" && weekly.isFetching} tip={t("周报加载中...")}>
+            <Tabs
+              size="small"
+              defaultActiveKey="effective"
+              destroyOnHidden
+              items={[
+                {
+                  key: "effective",
+                  label: t("算力有效率"),
+                  children: <ChartSuanli mode={curveMode} weeklyData={effective} />,
+                },
+                {
+                  key: "failure",
+                  label: t("故障率"),
+                  children: <ChartFail mode={curveMode} weeklyData={failure} />,
+                },
+                {
+                  key: "temperature",
+                  label: t("高温影响"),
+                  children: <ChartHighTemperatureImpact mode={curveMode} weeklyData={temperature} />,
+                },
+                {
+                  key: "limit",
+                  label: t("限电影响"),
+                  children: <ChartLimitImpact mode={curveMode} weeklyData={limit} />,
+                },
+              ]}
+            />
+          </Spin>
+        </section>
+        {localStorage.getItem("user_access_level") != "special" && <ChartFee />}
       </div>
-
-      <Spin spinning={curveMode === "week" && weekly.isFetching} tip={t("周报加载中...")}>
-        <div className="grid grid-cols-2 gap-4 mb-8">
-          <div className="venue-trend-card venue-trend-card-blue bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-            <ChartSuanli mode={curveMode} weeklyData={effective}></ChartSuanli>
-          </div>
-
-          <div className="venue-trend-card venue-trend-card-red bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-            <ChartFail mode={curveMode} weeklyData={failure}></ChartFail>
-          </div>
-
-          <div className="venue-trend-card venue-trend-card-orange bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-            <ChartHighTemperatureImpact
-              mode={curveMode}
-              weeklyData={temperature}
-            ></ChartHighTemperatureImpact>
-          </div>
-
-          <div className="venue-trend-card venue-trend-card-violet bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-            <ChartLimitImpact mode={curveMode} weeklyData={limit}></ChartLimitImpact>
-          </div>
-        </div>
-      </Spin>
 
       {/* 数据表格 */}
       <BusinessReport

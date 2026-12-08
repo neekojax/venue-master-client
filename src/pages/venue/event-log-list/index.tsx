@@ -1,12 +1,12 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useParams } from "react-router-dom";
 import {
   DeleteOutlined,
   DownloadOutlined,
   EditOutlined,
+  EnvironmentOutlined,
   PlusOutlined,
   SearchOutlined,
-  SyncOutlined,
 } from "@ant-design/icons";
 import {
   Button,
@@ -22,7 +22,7 @@ import {
   Tag,
   Tooltip,
 } from "antd";
-import type { ColumnsType } from "antd/es/table";
+import type { ColumnsType, FilterValue } from "antd/es/table/interface";
 import dayjs, { Dayjs } from "dayjs";
 import isBetween from "dayjs/plugin/isBetween"; // 引入 isBetween 插件
 import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
@@ -40,10 +40,13 @@ import {
 } from "@/pages/venue/hook/hook.ts";
 import { EventLogParam } from "@/pages/venue/type.tsx"; // 根据实际路径调整
 
+import "./index.css";
+
 dayjs.extend(isBetween); // 使用插件
 const { RangePicker } = DatePicker;
 const { Option } = Select;
 const { TextArea } = Input;
+const DEFAULT_PAGE_SIZE = 20;
 
 interface EventLog {
   id: number;
@@ -60,6 +63,13 @@ interface EventLog {
   created_at: string; // 这里使用 created_at 而不是 update_at
 }
 
+function compactEventTime(time: string, logDate: string) {
+  const match = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})$/.exec(time);
+  if (!match) return time;
+  if (match[1] === logDate) return match[2];
+  return match[1].slice(0, 4) === logDate.slice(0, 4) ? time.slice(5) : time;
+}
+
 const App: React.FC = () => {
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [form] = Form.useForm();
@@ -74,18 +84,15 @@ const App: React.FC = () => {
   const updateMutation = useEventUpdate();
   const { allows } = useOrganizationPermissions();
   const deleteMutation = useDeleteUpdate();
-  const [selectedDurationType, setSelectedDurationType] = useState<string>("");
-  // 新增筛选状态
-  // const [selectedLocation, setSelectedLocation] = useState<string[]>([]);
-  const [selectedEventType, setSelectedEventType] = useState<string[]>([]);
+  const [tableFilters, setTableFilters] = useState<Record<string, FilterValue | null>>({});
   const [searchText, setSearchText] = useState("");
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
-  // const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null]>([null, null]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
   // 数据转换
   const logData: EventLog[] =
-    data?.data?.map((item: any, index: any) => ({
-      key: index + 1,
+    data?.data?.map((item: any) => ({
       id: item.id,
       venue_id: item.venue_id,
       venue_name: item.venue_info.venue_name,
@@ -101,84 +108,45 @@ const App: React.FC = () => {
       created_at: item.created_at,
     })) || [];
 
-  // 过滤后的数据
   const filteredData = logData.filter((log) => {
-    // const matchesLocation = selectedLocation.length ? selectedLocation.includes(log.venue_name) : true;
-    const matchesEventType = selectedEventType.length ? selectedEventType.includes(log.log_type) : true;
-    const matchesSearchText =
-      log.event_reason.includes(searchText) || log.resolution_measures.includes(searchText);
-
-    const isValidDateRange = Array.isArray(dateRange) && dateRange.length === 2;
-    const matchesDateRange =
-      isValidDateRange && dateRange[0] && dateRange[1]
-        ? dayjs(log.log_date).isBetween(dateRange[0], dateRange[1], null, "[]")
-        : true;
-
-    // console.log(log.start_time, log.end_time)
-    const hasDuration = log.start_time && log.end_time;
-    const matchesDuration =
-      selectedDurationType === "valid" ? hasDuration : selectedDurationType === "empty" ? !hasDuration : true;
-
-    return matchesEventType && matchesSearchText && matchesDateRange && matchesDuration;
+    const { log_type: types, duration } = tableFilters;
+    const matchesText =
+      !searchText || log.event_reason?.includes(searchText) || log.resolution_measures?.includes(searchText);
+    const durationType = log.start_time && log.end_time ? "valid" : "empty";
+    return (
+      matchesText &&
+      (!types?.length || types.includes(log.log_type)) &&
+      (!duration?.length || duration.includes(durationType)) &&
+      (!dateRange || dayjs(log.log_date).isBetween(dateRange[0], dateRange[1], "day", "[]"))
+    );
   });
-
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(filteredData.length / pageSize)));
   const columns: ColumnsType<EventLog> = [
     {
       title: t("序号"),
-      dataIndex: "key",
-      width: "70px",
-      rowScope: "row",
-      render(text: string, record: any, index: number) {
-        if (index === -1) {
-          console.log(text, record.key);
-        }
-        return index + 1;
-      },
+      key: "index",
+      width: 54,
+      align: "center",
+      render: (_, __, index) => (currentPage - 1) * pageSize + index + 1,
     },
     {
       title: t("日期"),
       dataIndex: "log_date",
-      width: "145px",
-      rowScope: "row",
+      width: 110,
     },
     {
       title: t("影响时长"),
-      dataIndex: "log_date",
-      width: 120,
+      key: "duration",
+      width: 118,
+      filteredValue: tableFilters.duration ?? null,
       filters: [
         { text: t("未结束事件"), value: "empty" },
         { text: t("已结束事件"), value: "valid" },
       ],
-      onFilter: (value: any, record: any) => {
-        setSelectedDurationType(value);
-        const hasDuration = record.start_time && record.end_time;
-        if (value === "valid") return hasDuration;
-        if (value === "empty") return !hasDuration;
-        return true;
-      },
-      render: (_: any, record: any) => {
-        if (record.start_time && record.end_time) {
-          // return getTimeDifference(record.start_time, record.end_time);
-          const duration = getTimeDifference(record.start_time, record.end_time);
-          if (duration != "---") {
-            return duration;
-          }
-          return (
-            <Tag color="red">
-              <SyncOutlined spin style={{ marginRight: 4 }} /> {t("影响中")}
-            </Tag>
-          );
-        }
-        return (
-          <Tag color="red">
-            <SyncOutlined spin style={{ marginRight: 4 }} /> {t("影响中")}
-          </Tag>
-        );
-        // if (record.start_time && record.end_time) {
-        //   return getTimeDifference(record.start_time, record.end_time);
-        // }
-        // return "---";
-        // return dayjs(text).format("YYYY-MM-DD HH:mm");
+      render: (_, record) => {
+        const duration =
+          record.start_time && record.end_time && getTimeDifference(record.start_time, record.end_time);
+        return duration && duration !== "---" ? duration : <Tag color="red">{t("影响中")}</Tag>;
       },
       sorter: (a, b) => {
         const durationA =
@@ -193,31 +161,29 @@ const App: React.FC = () => {
     {
       title: t("时间范围"),
       dataIndex: "start_time",
-      width: 280,
-      render: (_text, record) => `${record.start_time} - ${record.end_time}`,
+      width: 185,
+      render: (_, record) => {
+        const { start_time: start, end_time: end, log_date: date } = record;
+        if (!start && !end) return "—";
+        const endLabel = end ? compactEventTime(end, date) : t("进行中");
+        return (
+          <span title={`${start || "—"} – ${end || endLabel}`}>
+            {start ? compactEventTime(start, date) : "—"} – {endLabel}
+          </span>
+        );
+      },
       sorter: (a, b) => dayjs(a.log_date).unix() - dayjs(b.log_date).unix(),
-      defaultSortOrder: "descend", // 👈 默认按影响时长从大到小排序
+      defaultSortOrder: "descend",
     },
     {
       title: t("事件类型"),
       dataIndex: "log_type",
-      width: 120,
-      filters: [
-        { text: t("电力"), value: t("电力") },
-        { text: t("高温"), value: t("高温") },
-        { text: t("极端天气"), value: t("极端天气") },
-        { text: t("日常维护"), value: t("日常维护") },
-        { text: t("设备故障"), value: t("设备故障") },
-        { text: t("网络"), value: t("网络") },
-        { text: t("限电"), value: t("限电") },
-      ],
-      onFilter: () => {
-        return true;
-      },
-      // onFilter: (value, record) => {
-      //   console.log(value);
-      //   return record.log_type === value
-      // },
+      width: 110,
+      filteredValue: tableFilters.log_type ?? null,
+      filters: ["电力", "高温", "极端天气", "日常维护", "设备故障", "网络", "限电"].map((type) => ({
+        text: t(type),
+        value: type,
+      })),
       render: (text) => {
         const colors = {
           限电: "red",
@@ -235,13 +201,15 @@ const App: React.FC = () => {
     {
       title: t("影响台数"),
       dataIndex: "impact_count",
-      width: 105,
+      width: 104,
+      align: "right",
       sorter: (a, b) => a.impact_count - b.impact_count,
     },
     {
       title: t("影响算力"),
       dataIndex: "impact_power_loss",
       width: 120,
+      align: "right",
       // sorter: (a, b) => a.impact_count - b.impact_count,
       render: (text) => {
         if (text || text === 0) {
@@ -253,7 +221,8 @@ const App: React.FC = () => {
     {
       title: t("影响算力（小智测算）"),
       dataIndex: "actual_loss_hashrate",
-      width: 150,
+      width: 164,
+      align: "right",
       render: (text) => {
         if (text || text === 0) {
           return `${text} T`;
@@ -264,75 +233,58 @@ const App: React.FC = () => {
     {
       title: t("事件原因"),
       dataIndex: "event_reason",
-      width: 250,
-      ellipsis: true,
-      render: (text) => {
-        return (
-          <Tooltip
-            title={text}
-            placement="top"
-            overlayInnerStyle={{ color: "white" }}
-            style={{ color: "white" }}
-          >
-            <div
-              style={{
-                width: "100%",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {text}
-            </div>
-          </Tooltip>
-        );
-      },
+      ellipsis: { showTitle: false },
+      render: (text: string) => (
+        <Tooltip title={text} placement="topLeft">
+          <span>{text || "—"}</span>
+        </Tooltip>
+      ),
     },
     {
       title: t("解决措施"),
       dataIndex: "resolution_measures",
-      width: 200,
+      width: 152,
       ellipsis: true,
     },
     {
       title: t("操作"),
       key: "action",
-      width: 120,
+      width: 76,
       fixed: "right",
+      align: "center",
+      hidden: !allows("event:update") && !allows("event:delete"),
       render: (_, record) => (
-        <Space size="middle">
-          <Button
-            type="text"
-            icon={<EditOutlined />}
-            hidden={!allows("event:update")}
-            onClick={() => handleEdit(record)}
-            className="!rounded-button"
-          />
-          <Popconfirm
-            title={t("确定要删除这条记录吗？")}
-            onConfirm={() => handleDelete(record.id)}
-            okText={t("确定")}
-            cancelText={t("取消")}
-          >
+        <Space size={2}>
+          {allows("event:update") && (
             <Button
-              hidden={!allows("event:delete")}
               type="text"
-              icon={<DeleteOutlined />}
-              className="!rounded-button"
+              size="small"
+              icon={<EditOutlined />}
+              title={t("编辑事件")}
+              aria-label={t("编辑事件")}
+              onClick={() => handleEdit(record)}
             />
-          </Popconfirm>
+          )}
+          {allows("event:delete") && (
+            <Popconfirm
+              title={t("确定要删除这条记录吗？")}
+              onConfirm={() => handleDelete(record.id)}
+              okText={t("确定")}
+              cancelText={t("取消")}
+            >
+              <Button
+                type="text"
+                size="small"
+                icon={<DeleteOutlined />}
+                title={t("删除")}
+                aria-label={t("删除")}
+              />
+            </Popconfirm>
+          )}
         </Space>
       ),
     },
   ];
-
-  useEffect(() => {
-    if (isLoading) {
-      // message.loading("加载中...");
-    }
-    // filteredData(log)
-    // console.log(selectedEventType);
-  }, [isLoading, selectedEventType, dateRange]);
 
   const handleAdd = () => {
     form.resetFields();
@@ -408,123 +360,106 @@ const App: React.FC = () => {
     });
   };
 
-  const onDateChange = (dates: null | [Dayjs, Dayjs], dateStrings: [string, string]) => {
-    // console.log("原始 Dayjs 对象:", dates); // [Dayjs, Dayjs]
-    console.log("格式化字符串:", dateStrings); // ["2025-08-01", "2025-08-24"]
-
-    setDateRange(dates);
+  const handleExport = () => {
+    const headers = [
+      t("场地"),
+      t("日期"),
+      t("时间范围"),
+      t("事件类型"),
+      t("影响台数"),
+      t("事件原因"),
+      t("解决措施"),
+      t("影响算力（小智测算）"),
+      t("记录人"),
+      t("记录时间"),
+    ];
+    const data = filteredData.map((item) => [
+      item.venue_name,
+      item.log_date,
+      `${item.start_time} - ${item.end_time}`,
+      item.log_type,
+      item.impact_count,
+      item.event_reason,
+      item.resolution_measures,
+      item.actual_loss_hashrate ?? "",
+      "-",
+      item.created_at,
+    ]);
+    const csvContent = [headers, ...data].map((row) => row.join(",")).join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = t("事件日志_{{value}}.csv", { value: dayjs().format("YYYY-MM-DD") });
+    link.click();
+    message.success(t("导出成功"));
   };
 
   return (
-    <div className="">
-      {/* Header */}
-      <header className="mb-0">
-        <div className="flex items-center gap-4 mb-3">
-          <h1 className="text-3xl font-bold text-gray-900">{venueName}</h1>
-        </div>
+    <div className="venue-event-log">
+      <header className="venue-event-log__heading">
+        <h1>{t("场地事件日志")}</h1>
+        <span className="venue-event-log__site">
+          <EnvironmentOutlined />
+          {venueName}
+        </span>
       </header>
-
-      <div className="mx-auto bg-white rounded-lg shadow-sm">
-        <div className="p-6 border-b border-gray-200">
-          <div className="grid grid-cols-[auto_1fr] gap-6 mb-6 filter-form">
-            {allows("event:create") && (
-              <Button
-                type="primary"
-                icon={<PlusOutlined />}
-                hidden={!allows("event:create")}
-                onClick={handleAdd}
-                size="middle"
-                className="!rounded-button"
-              >
+      <div className="venue-event-log__panel">
+        <div className="venue-event-log__toolbar">
+          <div className="venue-event-log__filters">
+            <Input
+              size="middle"
+              aria-label={t("搜索事件内容")}
+              placeholder={t("搜索事件内容")}
+              prefix={<SearchOutlined />}
+              allowClear
+              value={searchText}
+              onChange={(event) => {
+                setSearchText(event.target.value);
+                setPage(1);
+              }}
+            />
+            <RangePicker
+              size="middle"
+              placeholder={[t("开始日期"), t("结束日期")]}
+              value={dateRange}
+              format="YYYY-MM-DD"
+              onChange={(dates) => {
+                setDateRange(dates?.[0] && dates[1] ? [dates[0], dates[1]] : null);
+                setPage(1);
+              }}
+            />
+          </div>
+          {allows("event:create") && (
+            <div className="venue-event-log__actions">
+              <UploadExcel />
+              <Button size="middle" icon={<DownloadOutlined />} onClick={handleExport}>
+                {t("导出事件")}
+              </Button>
+              <Button type="primary" size="middle" icon={<PlusOutlined />} onClick={handleAdd}>
                 {t("新增事件")}
               </Button>
-            )}
-
-            <div className="flex items-center justify-end gap-4">
-              <Input
-                placeholder={t("搜索事件内容")}
-                prefix={<SearchOutlined />}
-                size="middle"
-                className="max-w-xs !rounded-lg"
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)} // 更新搜索文本
-              />
-              <RangePicker
-                size="middle"
-                className="!rounded-lg"
-                placeholder={[t("开始日期"), t("结束日期")]}
-                value={dateRange}
-                format="YYYY-MM-DD"
-                onChange={() => onDateChange}
-              />
             </div>
-          </div>
-
-          <div className="flex items-center gap-4 mb-6">
-            <Space>
-              {allows("event:create") && (
-                <>
-                  <UploadExcel />
-                  <Button
-                    icon={<DownloadOutlined />}
-                    size="middle"
-                    onClick={() => {
-                      const headers = [
-                        t("场地"),
-                        t("日期"),
-                        t("时间范围"),
-                        t("事件类型"),
-                        t("影响台数"),
-                        t("事件原因"),
-                        t("解决措施"),
-                        t("影响算力（小智测算）"),
-                        t("记录人"),
-                        t("记录时间"),
-                      ];
-                      const data = filteredData.map((item) => [
-                        item.venue_name,
-                        item.log_date,
-                        `${item.start_time} - ${item.end_time}`,
-                        item.log_type,
-                        item.impact_count,
-                        item.event_reason,
-                        item.resolution_measures,
-                        item.actual_loss_hashrate ?? "",
-                        "-",
-                        item.created_at,
-                      ]);
-                      const csvContent = [headers, ...data].map((row) => row.join(",")).join("\n");
-                      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-                      const link = document.createElement("a");
-                      link.href = URL.createObjectURL(blob);
-                      link.download = t("事件日志_{{value}}.csv", { value: dayjs().format("YYYY-MM-DD") });
-                      link.click();
-                      message.success(t("导出成功"));
-                    }}
-                    className="!rounded-button"
-                  >
-                    {t("导出事件")}
-                  </Button>
-                </>
-              )}
-            </Space>
-          </div>
+          )}
         </div>
         <Table
+          size="small"
           loading={isLoading}
           columns={columns}
-          dataSource={filteredData} // 使用过滤后的数据
-          scroll={{ x: 1450 }}
+          dataSource={filteredData}
+          scroll={{ x: 1320 }}
           rowKey="id"
-          onChange={(_: any, filters: any) => {
-            setSelectedEventType(filters.log_type || []); // 设置选中的事件类型数组
+          onChange={(pagination, filters) => {
+            setTableFilters(filters);
+            setPage(pagination.current ?? 1);
+            setPageSize(pagination.pageSize ?? DEFAULT_PAGE_SIZE);
           }}
           pagination={{
+            current: currentPage,
             total: filteredData.length,
-            pageSize: 10,
+            pageSize,
             showSizeChanger: true,
             showQuickJumper: true,
-            showTotal: (total) => t("共 {{total}} 条记录", { total: total }),
+            showTotal: (total) => t("共 {{total}} 条记录", { total }),
           }}
         />
       </div>

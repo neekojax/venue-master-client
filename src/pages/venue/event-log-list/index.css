@@ -1,0 +1,86 @@
+.venue-event-log {
+  min-width: 0;
+  color: #1e293b;
+}
+
+.venue-event-log__heading,
+.venue-event-log__toolbar,
+.venue-event-log__filters,
+.venue-event-log__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.venue-event-log__heading {
+  gap: 6px 16px;
+  margin-bottom: 14px;
+}
+
+.venue-event-log__heading h1 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 30px;
+  font-weight: 600;
+}
+
+.venue-event-log__site {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  color: #52647b;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.venue-event-log__panel {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: white;
+}
+
+.venue-event-log__toolbar {
+  justify-content: space-between;
+  gap: 10px 20px;
+  padding: 14px 16px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.venue-event-log__filters,
+.venue-event-log__actions {
+  gap: 8px;
+  max-width: 100%;
+}
+
+.venue-event-log__filters .ant-input-affix-wrapper {
+  width: 230px;
+  max-width: 100%;
+}
+
+.venue-event-log__filters .ant-picker {
+  width: 246px;
+  max-width: 100%;
+}
+
+.venue-event-log__filters .ant-input-prefix {
+  color: #64748b;
+}
+
+.venue-event-log .ant-table {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+
+.venue-event-log .ant-table-thead > tr > th {
+  color: #475569;
+  background: #f8fafc;
+}
+
+.venue-event-log .ant-table-wrapper .ant-table-tbody > tr > td {
+  padding-block: 8px;
+}
+
+.venue-event-log .ant-table-wrapper .ant-pagination {
+  flex-wrap: wrap;
+  margin: 12px 16px;
+}

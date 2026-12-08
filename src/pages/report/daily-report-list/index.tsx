@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { DownloadOutlined } from "@ant-design/icons";
-import { Button, DatePicker, message, Progress, Table, Tag } from "antd";
+import { DownloadOutlined, EnvironmentOutlined } from "@ant-design/icons";
+import { Button, DatePicker, message, Progress, Segmented, Table, Tag } from "antd";
 import type { RangePickerProps } from "antd/es/date-picker";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
@@ -17,7 +17,9 @@ import {
   fetchAllDailyStatTaskResult,
   submitAllDailyStatTask,
 } from "@/pages/report/api.tsx";
-// 必须扩展 dayjs，否则会报 “不存在属性”
+
+import "./index.css";
+
 dayjs.extend(isSameOrAfter);
 dayjs.extend(isSameOrBefore);
 
@@ -58,6 +60,27 @@ interface DataType {
   highTemperatureRate: number;
   onlineRatio: number;
   subAccountStats: SubAccountStat[];
+}
+
+const metricGroups = {
+  output: ["btcOutput24h", "theoreticalPower", "power24h", "effectiveRate24h", "onlineRatio"],
+  machines: [
+    "totalMachines",
+    "totalFailures",
+    "totalFailuresRate",
+    "failures24h",
+    "shelved",
+    "failureRate24h",
+  ],
+  impact: ["impactRatio", "limitImpactRate", "highTemperatureRate"],
+} satisfies Record<string, (keyof SubAccountStat)[]>;
+
+type MetricView = keyof typeof metricGroups | "all";
+
+function visibleColumns<Row>(columns: ColumnsType<Row>, view: MetricView) {
+  if (view === "all") return columns;
+  const metrics: readonly string[] = metricGroups[view];
+  return columns.filter(({ key }) => key === "date" || key === "pool_name" || metrics.includes(String(key)));
 }
 
 interface DailyStatTaskPayload {
@@ -113,11 +136,7 @@ const App: React.FC = () => {
   const [loading, setLoading] = useState(false); // 👈 加载状态
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
 
-  const tableRef = useRef<HTMLDivElement>(null);
-  const [isTableFixed, setIsTableFixed] = useState(false);
-
-  // const [data, setData] = useState<DataType[]>([]);
-
+  const [metricView, setMetricView] = useState<MetricView>("all");
   const [filteredData, setFilteredData] = useState<DataType[]>([]);
   const [pageSize, setPageSize] = useState(20);
   const [taskInfo, setTaskInfo] = useState<DailyStatTaskPayload | null>(null);
@@ -132,23 +151,6 @@ const App: React.FC = () => {
     }
   }, []);
 
-  useEffect(() => {
-    const handleScroll = () => {
-      if (tableRef.current) {
-        const tableTop = tableRef.current.getBoundingClientRect().top;
-        setIsTableFixed(tableTop <= 0);
-      }
-    };
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      clearPollTimer();
-    };
-  }, [clearPollTimer]);
-
   // 子账户统计表格列配置
   const subAccountColumns: ColumnsType<SubAccountStat> = [
     { title: i18nT("矿池名称"), dataIndex: "pool_name", key: "pool_name", fixed: "left", width: 120 },
@@ -157,6 +159,7 @@ const App: React.FC = () => {
       dataIndex: "btcOutput24h",
       key: "btcOutput24h",
       width: 165,
+      align: "right",
       render: (value) => value.toFixed(8),
     },
     {
@@ -179,6 +182,7 @@ const App: React.FC = () => {
       title: i18nT("24小时有效率"),
       dataIndex: "effectiveRate24h",
       key: "effectiveRate24h",
+      className: "venue-daily-report__efficiency",
       width: 140,
       align: "right",
       render: (value) => `${value.toFixed(2)}%`,
@@ -188,16 +192,29 @@ const App: React.FC = () => {
       dataIndex: "onlineRatio",
       key: "onlineRatio",
       width: 140,
-      align: "center",
+      align: "right",
       render: (value) => `${value.toFixed(2)}%`,
     },
-    { title: i18nT("托管台数"), dataIndex: "totalMachines", key: "totalMachines", width: 105 },
-    { title: i18nT("总故障数"), dataIndex: "totalFailures", key: "totalFailures", width: 120 },
+    {
+      title: i18nT("托管台数"),
+      dataIndex: "totalMachines",
+      key: "totalMachines",
+      align: "right",
+      width: 105,
+    },
+    {
+      title: i18nT("总故障数"),
+      dataIndex: "totalFailures",
+      key: "totalFailures",
+      align: "right",
+      width: 120,
+    },
     {
       title: i18nT("总故障率"),
       dataIndex: "totalFailuresRate",
       key: "totalFailuresRate",
       width: 120,
+      align: "right",
       render: (value) => `${value.toFixed(2)}%`,
     },
     {
@@ -221,6 +238,7 @@ const App: React.FC = () => {
       dataIndex: "failureRate24h",
       key: "failureRate24h",
       width: 140,
+      align: "right",
       render: (value) => `${value.toFixed(2)}%`,
     },
     {
@@ -228,6 +246,7 @@ const App: React.FC = () => {
       dataIndex: "impactRatio",
       key: "impactRatio",
       width: 120,
+      align: "right",
       render: (value) => `${value.toFixed(2)}%`,
     },
     {
@@ -235,6 +254,7 @@ const App: React.FC = () => {
       dataIndex: "limitImpactRate",
       key: "limitImpactRate",
       width: 140,
+      align: "right",
       render: (value) => `${value.toFixed(2)}%`,
     },
     {
@@ -242,6 +262,7 @@ const App: React.FC = () => {
       dataIndex: "highTemperatureRate",
       key: "highTemperatureRate",
       width: 140,
+      align: "right",
       render: (value: number) => `${value.toFixed(2)}%`,
       sorter: (a, b) => a.highTemperatureRate - b.highTemperatureRate,
     },
@@ -280,6 +301,7 @@ const App: React.FC = () => {
       title: i18nT("24小时有效率"),
       dataIndex: "effectiveRate24h",
       key: "effectiveRate24h",
+      className: "venue-daily-report__efficiency",
       width: 140,
       align: "right",
       render: (value: number) => `${value.toFixed(2)}%`,
@@ -290,7 +312,7 @@ const App: React.FC = () => {
       dataIndex: "onlineRatio",
       key: "onlineRatio",
       width: 140,
-      align: "center",
+      align: "right",
       render: (value) => `${value.toFixed(2)}%`,
     },
     {
@@ -313,7 +335,7 @@ const App: React.FC = () => {
     },
     {
       title: i18nT("总故障率"),
-      key: "totalFailureRate",
+      key: "totalFailuresRate",
       width: 120,
       align: "right",
       render: (_, record) => {
@@ -345,6 +367,7 @@ const App: React.FC = () => {
       dataIndex: "failureRate24h",
       key: "failureRate24h",
       width: 138,
+      align: "right",
       render: (value: number) => `${value.toFixed(2)}%`,
       sorter: (a, b) => a.failureRate24h - b.failureRate24h,
     },
@@ -353,6 +376,7 @@ const App: React.FC = () => {
       dataIndex: "impactRatio",
       key: "impactRatio",
       width: 105,
+      align: "right",
       render: (value: number) => `${value.toFixed(2)}%`,
       sorter: (a, b) => a.impactRatio - b.impactRatio,
     },
@@ -361,6 +385,7 @@ const App: React.FC = () => {
       dataIndex: "limitImpactRate",
       key: "limitImpactRate",
       width: 140,
+      align: "right",
       render: (value: number) => `${value.toFixed(2)}%`,
       sorter: (a, b) => a.limitImpactRate - b.limitImpactRate,
     },
@@ -369,10 +394,14 @@ const App: React.FC = () => {
       dataIndex: "highTemperatureRate",
       key: "highTemperatureRate",
       width: 140,
+      align: "right",
       render: (value: number) => `${value.toFixed(2)}%`,
       sorter: (a, b) => a.highTemperatureRate - b.highTemperatureRate,
     },
   ];
+
+  const reportColumns = visibleColumns(columns, metricView);
+  const detailColumns = visibleColumns(subAccountColumns, metricView);
 
   // 日期筛选
   // 先定义日期范围 state，默认为最近1个月
@@ -412,7 +441,7 @@ const App: React.FC = () => {
 
         if (task.status === "success") {
           await fetchTaskResult(taskId, requestSerial);
-          setLoading(false);
+          if (requestSerial === requestSerialRef.current) setLoading(false);
           return;
         }
 
@@ -437,6 +466,9 @@ const App: React.FC = () => {
   const fetchReportData = useCallback(async () => {
     if (!dateRange) {
       setLoading(false);
+      setIsSubmittingTask(false);
+      setTaskInfo(null);
+      setFilteredData([]);
       return;
     }
 
@@ -470,7 +502,7 @@ const App: React.FC = () => {
 
       if (task.status === "success") {
         await fetchTaskResult(task.taskId, requestSerial);
-        setLoading(false);
+        if (requestSerial === requestSerialRef.current) setLoading(false);
         return;
       }
 
@@ -482,6 +514,7 @@ const App: React.FC = () => {
         pollTaskStatus(task.taskId, requestSerial);
       }, 2000);
     } catch (error) {
+      if (requestSerial !== requestSerialRef.current) return;
       setIsSubmittingTask(false);
       message.error((error as Error).message || i18nT("获取日报数据失败"));
       setTaskInfo(null);
@@ -493,10 +526,12 @@ const App: React.FC = () => {
 
   // 拉取数据
   useEffect(() => {
-    if (dateRange) {
-      fetchReportData();
-    }
-  }, [dateRange, fetchReportData]);
+    void fetchReportData();
+    return () => {
+      requestSerialRef.current += 1;
+      clearPollTimer();
+    };
+  }, [clearPollTimer, fetchReportData]);
 
   const onDateChange: RangePickerProps["onChange"] = (dates) => {
     setDateRange(dates as [dayjs.Dayjs, dayjs.Dayjs] | null);
@@ -748,52 +783,54 @@ const App: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen">
-      {/* Header */}
-      <header className="mb-0">
-        <div className="flex items-center gap-4 mb-3">
-          <h1 className="text-3xl font-bold text-gray-900">{venueName}</h1>
-        </div>
+    <div className="venue-daily-report min-w-0">
+      <header className="mb-3.5 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <h1 className="m-0 text-xl font-semibold leading-[30px] text-slate-800">{i18nT("场地日报")}</h1>
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-sm text-slate-600">
+          <EnvironmentOutlined />
+          <span className="break-all">{venueName}</span>
+        </span>
       </header>
-
-      <div
-        ref={tableRef}
-        className={`mb-6 rounded-lg bg-white p-6 shadow-sm transition-all duration-300 ${
-          isTableFixed ? "sticky top-0 z-10" : ""
-        }`}
-      >
-        <div className="mb-6 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
+      <div className="min-w-0 rounded-[10px] border border-slate-200 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 border-b border-slate-200 px-4 py-4">
+          <Segmented<MetricView>
+            aria-label={i18nT("指标分组")}
+            className="venue-daily-report__views"
+            size="middle"
+            value={metricView}
+            onChange={setMetricView}
+            options={[
+              { value: "all", label: i18nT("全部指标") },
+              { value: "output", label: i18nT("产出与算力") },
+              { value: "machines", label: i18nT("设备与故障") },
+              { value: "impact", label: i18nT("运行影响") },
+            ]}
+          />
+          <div className="flex max-w-full flex-wrap items-center gap-2">
             <RangePicker
+              size="middle"
+              className="w-[248px] max-w-full"
               value={dateRange}
               onChange={onDateChange}
-              disabledDate={(current, { from }) => {
-                if (!from) return false;
-                // 限制最大选择范围为2个月
-                const maxRange = 2;
-                const diffMonths = Math.abs(current.diff(from, "month", true));
-                return diffMonths > maxRange;
-              }}
+              disabledDate={(current, { from }) => !!from && Math.abs(current.diff(from, "month", true)) > 2}
             />
-          </div>
-          <div className="flex items-center gap-2">
-            <Button onClick={handleReset} className="!rounded-button">
+            <Button size="middle" onClick={handleReset}>
               {i18nT("重置")}
             </Button>
             <Button
+              size="middle"
               type="primary"
               icon={<DownloadOutlined />}
               onClick={exportToCSV}
-              disabled={!filteredData.length}
-              className="!rounded-button"
+              disabled={loading || !filteredData.length}
             >
               {i18nT("导出报表")}
             </Button>
           </div>
         </div>
         {shouldShowTaskPanel ? (
-          <div className="mb-6 rounded-2xl border border-slate-200 bg-slate-50 px-5 py-4 shadow-sm">
-            <div className="mb-3 flex flex-wrap items-center gap-3">
+          <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5" role="status">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-slate-900">{i18nT("日报生成状态")}</span>
               {visibleTaskInfo ? (
                 <>
@@ -834,40 +871,41 @@ const App: React.FC = () => {
             ) : null}
           </div>
         ) : null}
-        <div className="mx-auto">
-          <Table
-            loading={loading} // 👈 表格自带 loading 效果
-            columns={columns}
-            dataSource={filteredData}
-            scroll={{ x: 1200 }}
-            sticky={true}
-            pagination={{
-              pageSize,
-              showSizeChanger: true,
-              onShowSizeChange: (_, size) => setPageSize(size),
-              showQuickJumper: true,
-              showTotal: (total) => i18nT("共 {{total}} 条", { total: total }),
-            }}
-            className="custom-table"
-            rowKey="date"
-            expandable={{
-              expandedRowRender: (record) => (
-                <div style={{ margin: 0 }}>
-                  <h4 style={{ marginBottom: 16 }}>{i18nT("子账户统计详情")}</h4>
-                  <Table<SubAccountStat>
-                    columns={subAccountColumns}
-                    dataSource={record.subAccountStats}
-                    pagination={false}
-                    scroll={{ x: 1500 }}
-                    rowKey="pool_name"
-                    size="small"
-                  />
-                </div>
-              ),
-              rowExpandable: (record) => record.subAccountStats && record.subAccountStats.length > 0,
-            }}
-          />
-        </div>
+        <Table
+          size="small"
+          loading={loading}
+          columns={reportColumns}
+          dataSource={filteredData}
+          scroll={{ x: reportColumns.reduce((width, col) => width + Number(col.width), 36) }}
+          sticky={true}
+          pagination={{
+            pageSize,
+            showSizeChanger: true,
+            onShowSizeChange: (_, size) => setPageSize(size),
+            showQuickJumper: true,
+            showTotal: (total) => i18nT("共 {{total}} 条", { total: total }),
+          }}
+          rowKey="date"
+          expandable={{
+            fixed: "left",
+            columnWidth: 36,
+            showExpandColumn: filteredData.some((row) => row.subAccountStats.length > 0),
+            expandedRowRender: (record) => (
+              <div className="venue-daily-report__detail">
+                <h4 className="mb-2 text-sm font-semibold text-slate-700">{i18nT("子账户统计详情")}</h4>
+                <Table<SubAccountStat>
+                  columns={detailColumns}
+                  dataSource={record.subAccountStats}
+                  pagination={false}
+                  scroll={{ x: detailColumns.reduce((width, col) => width + Number(col.width), 0) }}
+                  rowKey="pool_name"
+                  size="small"
+                />
+              </div>
+            ),
+            rowExpandable: (record) => record.subAccountStats && record.subAccountStats.length > 0,
+          }}
+        />
       </div>
     </div>
   );

@@ -44,70 +44,53 @@
   font-weight: 600;
 }
 
-.venue-trend-header {
-  background:
-    radial-gradient(circle at top left, rgba(59, 130, 246, 0.08), transparent 24%),
-    radial-gradient(circle at top right, rgba(167, 139, 250, 0.08), transparent 20%),
-    linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+.venue-trends .ant-tabs-top > .ant-tabs-nav {
+  margin-bottom: 0;
 }
 
-.venue-trend-accent {
-  width: 10px;
-  height: 52px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #2563eb 0%, #7c3aed 100%);
-  box-shadow: 0 8px 18px rgba(37, 99, 235, 0.18);
+.venue-detail-page {
+  container: venue-detail / inline-size;
 }
 
-.venue-trend-segmented {
-  background: rgba(248, 250, 252, 0.9) !important;
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  padding: 4px;
-  border-radius: 14px !important;
+.venue-chart-row {
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.venue-trend-segmented .ant-segmented-item-selected {
-  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%) !important;
-  color: #fff !important;
-  box-shadow: 0 8px 18px rgba(37, 99, 235, 0.18);
+.venue-chart-row > .custody-fee-card {
+  margin-bottom: 0;
 }
 
-.venue-trend-segmented .ant-segmented-item-label {
-  min-height: 32px;
-  min-width: 40px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 600;
+@container venue-detail (min-width: 56rem) {
+  .venue-chart-row:has(> .custody-fee-card) {
+    --venue-plot-height: clamp(210px, 19cqi, 240px);
+    grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  }
+
+  .venue-chart-row > .custody-fee-card {
+    display: flex;
+    flex-direction: column;
+    --venue-fee-height: calc(var(--venue-plot-height) - 16px);
+    padding-bottom: calc(0.75rem + 16px);
+  }
+
+  .venue-chart-row > .custody-fee-card > header {
+    display: grid;
+    align-content: start;
+    gap: 4px;
+  }
+
+  .venue-chart-row > .custody-fee-card > header > :first-child {
+    min-height: 32px;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .venue-chart-row > .custody-fee-card > :last-child {
+    margin-top: auto;
+  }
 }
 
-.venue-trend-card {
-  position: relative;
-  overflow: hidden;
-}
-
-.venue-trend-card::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 2px;
-  opacity: 0.55;
-}
-
-.venue-trend-card-blue::before {
-  background: linear-gradient(90deg, #2563eb 0%, #60a5fa 100%);
-}
-
-.venue-trend-card-red::before {
-  background: linear-gradient(90deg, #dc2626 0%, #fb7185 100%);
-}
-
-.venue-trend-card-orange::before {
-  background: linear-gradient(90deg, #ea580c 0%, #fb923c 100%);
-}
-
-.venue-trend-card-violet::before {
-  background: linear-gradient(90deg, #7c3aed 0%, #a78bfa 100%);
+.venue-trend-plot {
+  width: 100%;
+  height: var(--venue-plot-height, clamp(220px, 23vw, 260px));
 }
