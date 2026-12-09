@@ -180,3 +180,45 @@ export async function exportMachineDailyRecords(venueType: string, siteCode: str
   }
   return response.data;
 }
+
+interface GhostReason {
+  reason: string;
+  updatedByName: string;
+  updatedAt: string;
+  revision: string;
+}
+
+export class GhostReasonUnavailable extends Error {
+  constructor() {
+    super(t("当前环境尚未启用幽灵机原因"));
+  }
+}
+
+export async function dailyGhostReasonRequest(
+  venueType: string,
+  siteCode: string,
+  statDate: string,
+  method: "get" | "post" | "put" | "delete",
+  data?: { reason: string; revision?: string },
+  signal?: AbortSignal,
+): Promise<GhostReason | null> {
+  const result = await axiosInstance.request<
+    unknown,
+    { success: boolean; code?: number; message?: string; data: GhostReason | null }
+  >({
+    url: `minerHashrate/dailyMacChanges/${encodeURIComponent(venueType)}/ghostReason`,
+    params: { siteCode, stat_date: statDate },
+    method,
+    data,
+    signal,
+    // 旧网关用 404 和固定的业务错误标识尚未注册的路由。
+    validateStatus: (status) => (status >= 200 && status < 300) || status === 404,
+  });
+  if (!result.success) {
+    if (result.code === 99999 && result.message === "未知路由") {
+      throw new GhostReasonUnavailable();
+    }
+    throw new Error(result.message || t("幽灵机原因操作失败"));
+  }
+  return result.data;
+}

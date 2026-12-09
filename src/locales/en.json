@@ -1,4 +1,13 @@
 {
+  "当前环境尚未启用幽灵机原因": "Ghost miner reasons are not available in this environment yet",
+  "幽灵机原因": "Ghost miner reason",
+  "暂未填写": "Not provided yet",
+  "记录已变更，请取消后重新编辑": "This entry has changed. Cancel and reopen to edit.",
+  "清除当天的幽灵机原因？": "Clear the ghost miner reason for this day?",
+  "幽灵机原因操作失败": "Could not access the ghost miner reason",
+  "已清除": "Cleared",
+  "加载中": "Loading",
+  "清除": "Clear",
   "邮箱认证": "Email verification",
   "验证工作邮箱": "Verify work email",
   "工作邮箱已验证": "Work email verified",
