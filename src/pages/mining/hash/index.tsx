@@ -14,7 +14,7 @@ import "./VenueTabs.css";
 
 import { t } from "@/locales";
 import ResizableHeaderCell from "@/pages/custody-statistics/statistics/components/ResizableHeaderCell";
-import { useMiningHashRateList, useMiningPoolList } from "@/pages/mining/hook.ts";
+import { useMiningHashRateList } from "@/pages/mining/hook.ts";
 
 const StoragePrefix = "mining-hash";
 const { Option } = Select;
@@ -30,7 +30,6 @@ export default function MiningHashRatePage() {
   });
 
   const { data: hashData, isLoading: isLoadingPools } = useMiningHashRateList(poolType, poolCategory);
-  const { data: poolData } = useMiningPoolList(poolType, poolCategory);
 
   const [columns, setColumns] = useState<any>([]);
   const [venueNameColumnWidth, setVenueNameColumnWidth] = useState<number>(() => {
@@ -55,15 +54,6 @@ export default function MiningHashRatePage() {
 
   useEffect(() => {
     if (hashData && hashData.data) {
-      const accountAttributesByPoolId = new Map<string, { operation_mode: number; owner_type: number }>(
-        (poolData?.data || []).map((pool: any) => [
-          String(pool.id),
-          {
-            operation_mode: Number(pool.venue_info?.operation_mode ?? pool.operation_mode ?? 1),
-            owner_type: Number(pool.owner_type ?? 2),
-          },
-        ]),
-      );
       const newData = hashData.data.map(
         (
           item: {
@@ -87,14 +77,12 @@ export default function MiningHashRatePage() {
             update_time: any;
             link: any;
             collection: any;
-            operation_mode?: any;
-            owner_type?: any;
-            venue_info?: { operation_mode?: any };
+            operation_mode: number;
+            owner_type: number;
           },
           index: any,
         ) => {
           const resolvedPoolId = item.pool_id ?? item.poolId ?? item["Pool ID"] ?? item.id;
-          const accountAttributes = accountAttributesByPoolId.get(String(resolvedPoolId));
 
           return {
             key: resolvedPoolId ?? `${item.venue_id}-${item.pool_name}-${index}`,
@@ -103,13 +91,8 @@ export default function MiningHashRatePage() {
             serialNumber: index + 1,
             venue_name: item.venue_name,
             pool_name: item.pool_name,
-            operation_mode: Number(
-              item.venue_info?.operation_mode ??
-                item.operation_mode ??
-                accountAttributes?.operation_mode ??
-                1,
-            ),
-            owner_type: Number(item.owner_type ?? accountAttributes?.owner_type ?? 2),
+            operation_mode: item.operation_mode,
+            owner_type: item.owner_type,
             current_hash: item.current_hash,
             online: item.online,
             offline: item.offline,
@@ -130,7 +113,7 @@ export default function MiningHashRatePage() {
     } else {
       setTableData([]);
     }
-  }, [hashData, poolData]);
+  }, [hashData]);
 
   // 表头定义
   useEffect(() => {
