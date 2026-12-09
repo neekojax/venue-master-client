@@ -1,9 +1,10 @@
 // axiosInstance.ts
-import { actionHeaders } from "./auditAction";
 import axios from "axios";
 import Cookies from "js-cookie";
 import eventBus from "@/components/event-bus";
+import { actionHeaders } from "./auditAction";
 import { getCookieDomain, ROUTE_PATHS } from "@/constants/common.ts";
+import { useSettingsStore } from "@/stores/modules/settings";
 
 import { t } from "@/locales";
 
@@ -44,6 +45,14 @@ axiosInstance.interceptors.request.use(
       for (const [key, value] of Object.entries(actionHeaders())) {
         config.headers.set(key, value);
       }
+    }
+    if (
+      config.method &&
+      ["post", "put", "patch", "delete"].includes(config.method) &&
+      /^\/authz\/(role-templates|frontend-routes|permissions|endpoints)(?:\/|$)/.test(config.url ?? "")
+    ) {
+      // Keep the original organization if the request is replayed after token renewal.
+      config.params = { audit_organization: useSettingsStore.getState().poolType, ...config.params };
     }
     // 在请求中添加自定义逻辑，比如添加 token
     const token = Cookies.get("access_token");

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Card, message, Result, Spin, Tabs } from "antd";
@@ -26,6 +26,7 @@ import { useSettingsStore } from "@/stores";
 
 import "./index.css";
 
+import { fetchPost } from "@/helper/fetchHelper";
 import { t } from "@/locales";
 import { useSubmissionReceipt } from "@/pages/reviews/my-submissions";
 
@@ -43,6 +44,7 @@ export default function RbacCenterPage() {
   return (
     <PlatformPermissions
       key={organization}
+      organization={organization}
       canManage={allows("authz:manage")}
       isSuperAdmin={allows("system:all")}
     />
@@ -100,12 +102,21 @@ function AuditPermissions({ organization, canExport }: { organization: string; c
       }}
     >
       {contextHolder}
+      <DirectoryVisit organization={organization} mode="audit" />
       <DirectoryPanels key={data.revision} isSuperAdmin={false} />
     </AuthzPageProvider>
   );
 }
 
-function PlatformPermissions({ canManage, isSuperAdmin }: { canManage: boolean; isSuperAdmin: boolean }) {
+function PlatformPermissions({
+  organization,
+  canManage,
+  isSuperAdmin,
+}: {
+  organization: string;
+  canManage: boolean;
+  isSuperAdmin: boolean;
+}) {
   const showReceipt = useSubmissionReceipt("PLATFORM");
   const [messageApi, contextHolder] = message.useMessage();
   const [loading, setLoading] = useState(true);
@@ -180,9 +191,26 @@ function PlatformPermissions({ canManage, isSuperAdmin }: { canManage: boolean; 
   return (
     <AuthzPageProvider value={contextValue}>
       {contextHolder}
+      <DirectoryVisit organization={organization} mode="platform" />
       <DirectoryPanels isSuperAdmin={isSuperAdmin} />
     </AuthzPageProvider>
   );
+}
+
+// Kept outside the data-revision key so refreshing the catalog is not a second page visit.
+function DirectoryVisit({ organization, mode }: { organization: string; mode: "audit" | "platform" }) {
+  const [params] = useSearchParams();
+  const section = adminSection(params.get("tab"));
+  const org = encodeURIComponent(organization);
+  const url =
+    mode === "audit" ? `/audit/${org}/page-visits/${section}` : `/authz/page-visits/${org}/${section}`;
+  const lastVisit = useRef("");
+  useEffect(() => {
+    if (lastVisit.current === url) return;
+    lastVisit.current = url;
+    void fetchPost(url, {}).catch(() => message.error("页面访问记录失败，请刷新重试"));
+  }, [url]);
+  return null;
 }
 
 function DirectoryPanels({ isSuperAdmin }: { isSuperAdmin: boolean }) {
