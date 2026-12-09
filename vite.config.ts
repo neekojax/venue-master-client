@@ -51,7 +51,12 @@ export default defineConfig(({ command, mode }) => {
           if (!/\/src\/.*\.[jt]sx?$/.test(id) || id.includes("/node_modules/") || !code.includes("async")) return;
           // Native await bypasses Zone's Promise hooks. Lower async functions
           // in application modules in dev and production, preserving modern syntax elsewhere.
-          return transformWithEsbuild(code, id, { loader: "js", target: "esnext", supported: { "async-await": false } });
+          const result = await transformWithEsbuild(code, id, {
+            loader: "js",
+            target: "esnext",
+            supported: { "async-await": false },
+          });
+          return { code: result.code, map: JSON.stringify(result.map) };
         },
       },
       setupHtmlPlugin(buildTime, buildMode === "uat"),
