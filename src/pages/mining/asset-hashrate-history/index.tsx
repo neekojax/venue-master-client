@@ -4,6 +4,7 @@ import type { TableProps } from "antd";
 import { Alert, Button, DatePicker, Empty, Form, Pagination, Select, Table, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { Dayjs } from "dayjs";
+import { SiteTableName } from "../SiteTableName";
 import { useAssetHashrateChangeList } from "./hook";
 import type {
   AssetHashrateChangeListData,
@@ -15,11 +16,12 @@ import type {
 import useAuthRedirect from "@/hooks/useAuthRedirect";
 
 import "@/components/edit-table/styles.css";
+import "../management-list.css";
 
 import { t } from "@/locales";
 
 const { RangePicker } = DatePicker;
-const DEFAULT_PAGE_SIZE = 10;
+const DEFAULT_PAGE_SIZE = 20;
 
 type HistoryFilters = {
   venue_id?: number;
@@ -31,8 +33,10 @@ type HistoryFilters = {
 function renderName(value?: string) {
   if (!value) return "-";
   return (
-    <Tooltip title={value}>
-      <span className="block truncate">{value}</span>
+    <Tooltip title={value} trigger={["hover", "focus"]}>
+      <span tabIndex={0} className="block truncate">
+        {value}
+      </span>
     </Tooltip>
   );
 }
@@ -140,6 +144,8 @@ export default function AssetHashrateHistoryPage() {
         title: t("序号"),
         key: "index",
         width: 60,
+        align: "center",
+        className: "mining-list-index",
         render: (_: unknown, __: AssetHashrateChangeRecord, index: number) =>
           (listData.pageNum - 1) * listData.pageSize + index + 1,
       },
@@ -147,15 +153,13 @@ export default function AssetHashrateHistoryPage() {
         title: t("场地"),
         dataIndex: "venue_name",
         key: "venue_name",
-        width: 220,
         ellipsis: { showTitle: false },
-        render: renderName,
+        render: (name?: string) => <SiteTableName name={name}>{renderName(name)}</SiteTableName>,
       },
       {
         title: t("子账户"),
         dataIndex: "pool_name",
         key: "pool_name",
-        width: 190,
         ellipsis: { showTitle: false },
         render: renderName,
       },
@@ -170,7 +174,11 @@ export default function AssetHashrateHistoryPage() {
         ),
       },
       {
-        title: t("理论算力(PH/s)"),
+        title: (
+          <>
+            {t("理论算力")} <span className="font-normal text-slate-500">(PH/s)</span>
+          </>
+        ),
         dataIndex: "theoretical_hashrate",
         key: "theoretical_hashrate",
         width: 140,
@@ -185,6 +193,7 @@ export default function AssetHashrateHistoryPage() {
         dataIndex: "hashrate_changed_at",
         key: "hashrate_changed_at",
         width: 200,
+        className: "tabular-nums",
         render: formatDateTime,
       },
       {
@@ -192,7 +201,9 @@ export default function AssetHashrateHistoryPage() {
         dataIndex: "updated_at",
         key: "updated_at",
         width: 200,
-        render: (value?: string) => <span className="text-slate-500">{formatDateTime(value)}</span>,
+        render: (value?: string) => (
+          <span className="tabular-nums text-slate-500">{formatDateTime(value)}</span>
+        ),
       },
     ],
     [listData.pageNum, listData.pageSize],
@@ -202,22 +213,26 @@ export default function AssetHashrateHistoryPage() {
     emptyText: (
       <Empty
         image={Empty.PRESENTED_IMAGE_SIMPLE}
-        description={query.venue_id || query.pool_id ? t("暂无匹配数据") : t("暂无资产变更历史数据")}
+        description={
+          query.venue_id || query.pool_id || query.hashrate_changed_at_start || query.updated_at_start
+            ? t("暂无匹配数据")
+            : t("暂无资产变更历史数据")
+        }
       />
     ),
   };
 
   return (
-    <div className="longdataTable min-w-0 rounded-lg bg-white py-5 [&_.ant-table-tbody>tr>td.ant-table-cell]:!py-2">
+    <div className="mining-management-list longdataTable">
       <Form
         form={searchForm}
         size="middle"
-        layout="inline"
+        layout="vertical"
         colon={false}
         onFinish={handleSearch}
-        className="!mx-2 !flex-wrap items-center gap-3 px-0.5 [&_.ant-form-item]:!m-0 [&_.ant-form-item-label>label]:!text-xs"
+        className="mining-list-toolbar mining-filter-form mining-history-form"
       >
-        <Form.Item name="venue_id" className="w-full sm:w-48">
+        <Form.Item name="venue_id" label={t("场地")}>
           <Select
             aria-label={t("场地")}
             allowClear
@@ -229,7 +244,7 @@ export default function AssetHashrateHistoryPage() {
             options={venueOptions}
           />
         </Form.Item>
-        <Form.Item name="pool_id" className="w-full sm:w-48">
+        <Form.Item name="pool_id" label={t("子账户")}>
           <Select
             aria-label={t("子账户")}
             allowClear
@@ -241,19 +256,17 @@ export default function AssetHashrateHistoryPage() {
             options={poolOptions}
           />
         </Form.Item>
-        <Form.Item name="hashrate_changed_at" label={t("变更时间")} className="min-w-0 max-w-full">
-          <RangePicker showTime className="w-72 max-w-full [&_input]:!text-xs" />
+        <Form.Item name="hashrate_changed_at" label={t("算力变更时间")} className="mining-change-range">
+          <RangePicker showTime />
         </Form.Item>
-        <Form.Item name="updated_at" label={t("更新时间")} className="min-w-0 max-w-full">
-          <RangePicker showTime className="w-72 max-w-full [&_input]:!text-xs" />
+        <Form.Item name="updated_at" label={t("更新时间")}>
+          <RangePicker showTime />
         </Form.Item>
-        <div className="ml-auto flex items-center gap-2">
-          <Button size="small" onClick={handleReset}>
-            {t("重置")}
-          </Button>
-          <Button size="small" type="primary" htmlType="submit" icon={<SearchOutlined />}>
+        <div className="mining-query-actions">
+          <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>
             {t("查询记录")}
           </Button>
+          <Button onClick={handleReset}>{t("重置")}</Button>
         </div>
       </Form>
 
@@ -268,16 +281,17 @@ export default function AssetHashrateHistoryPage() {
 
       <Table<AssetHashrateChangeRecord>
         rowKey="id"
-        className="custom-table edit-sets mt-9 overflow-hidden rounded-lg shadow-[0_2px_8px_rgba(0,0,0,0.05)]"
+        className="mining-list-table custom-table edit-sets"
         columns={columns}
         dataSource={listData.list}
         loading={listQuery.isFetching}
         size="middle"
+        tableLayout="fixed"
         scroll={{ x: 1110 }}
         locale={tableLocale}
         pagination={false}
       />
-      <div className="mt-4 flex justify-center">
+      <div className="mining-list-pagination">
         <Pagination
           current={listData.pageNum}
           pageSize={listData.pageSize}

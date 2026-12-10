@@ -14,6 +14,7 @@ import {
   Button,
   Empty,
   Form,
+  Grid,
   Input,
   InputNumber,
   message,
@@ -27,6 +28,7 @@ import {
   Tooltip,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import { SiteTableName } from "../SiteTableName";
 import {
   useCreateSiteAgentBinding,
   useDeleteSiteAgentBinding,
@@ -50,10 +52,11 @@ import useAuthRedirect from "@/hooks/useAuthRedirect";
 import { useSelector, useSettingsStore } from "@/stores";
 
 import "@/components/edit-table/styles.css";
+import "../management-list.css";
 
 import { t } from "@/locales";
 
-const DEFAULT_PAGE_SIZE = 10;
+const DEFAULT_PAGE_SIZE = 20;
 const ACTION_COLUMN_WIDTH = 252;
 
 function pickValue<T>(...values: T[]): T | undefined {
@@ -220,6 +223,7 @@ export default function MiningAgentSettingPage() {
   useAuthRedirect();
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
   const canConfigure = useOrganizationPermissions().allows("miner-agent-monitor:manage");
+  const { lg: pinSiteColumns } = Grid.useBreakpoint();
 
   const [searchForm] = Form.useForm<SiteAgentBindingSearchValues>();
   const [modalForm] = Form.useForm<SiteAgentBindingFormValues>();
@@ -466,6 +470,9 @@ export default function MiningAgentSettingPage() {
         title: t("序号"),
         key: "index",
         width: 60,
+        align: "center",
+        fixed: pinSiteColumns ? "left" : undefined,
+        className: "mining-list-index",
         render: (_: unknown, __: SiteAgentBindingRecord, index: number) =>
           (listData.page - 1) * listData.pageSize + index + 1,
       },
@@ -473,9 +480,13 @@ export default function MiningAgentSettingPage() {
         title: t("场地名称"),
         dataIndex: "siteName",
         key: "siteName",
-        width: 220,
-        render: (value: string, record: SiteAgentBindingRecord) =>
-          renderBindingName(value, record.siteCode, t("场地编码")),
+        width: 248,
+        fixed: pinSiteColumns ? "left" : undefined,
+        render: (value: string, record: SiteAgentBindingRecord) => (
+          <SiteTableName name={value}>
+            {renderBindingName(value, record.siteCode, t("场地编码"))}
+          </SiteTableName>
+        ),
       },
       {
         title: t("代理信息"),
@@ -627,6 +638,7 @@ export default function MiningAgentSettingPage() {
     ],
     [
       canConfigure,
+      pinSiteColumns,
       activeRefreshSiteCode,
       deleteMutation.isPending,
       handleDelete,
@@ -663,42 +675,43 @@ export default function MiningAgentSettingPage() {
       : t("刷新全场异常数");
 
   return (
-    <div className="longdataTable min-w-0 rounded-lg bg-white py-5 [&_.ant-table-tbody>tr>td.ant-table-cell]:!py-2">
-      <div className="mx-2 flex flex-wrap items-center gap-3 px-0.5">
-        <div id="agent-binding-filters" hidden={!filterExpanded} className="min-w-0 flex-[1_1_660px]">
+    <div className="mining-management-list longdataTable">
+      <div className="mining-list-toolbar flex flex-wrap items-end gap-x-5 gap-y-3">
+        <div id="agent-binding-filters" hidden={!filterExpanded} className="mining-agent-filters">
           <Form
             form={searchForm}
             name="agent-binding-search"
-            layout="inline"
+            layout="vertical"
+            colon={false}
             size="middle"
             onFinish={handleSearch}
             aria-label={t("以下筛选项均支持模糊搜索")}
-            className="!flex-wrap items-center gap-2 [&_.ant-form-item]:!m-0"
+            className="mining-filter-form mining-agent-form"
           >
             {(
               [
-                ["siteCode", t("场地编码")],
                 ["siteName", t("场地名称")],
-                ["agentCode", t("代理编码")],
+                ["siteCode", t("场地编码")],
                 ["agentName", t("代理名称")],
+                ["agentCode", t("代理编码")],
               ] as const
             ).map(([name, label]) => (
-              <Form.Item key={name} name={name} className="min-w-0 flex-[1_1_8rem]">
-                <Input allowClear aria-label={label} placeholder={label} />
+              <Form.Item key={name} name={name} label={label}>
+                <Input allowClear />
               </Form.Item>
             ))}
-            <Button size="small" onClick={handleReset}>
-              {t("重置")}
-            </Button>
-            <Button size="small" type="primary" htmlType="submit" icon={<SearchOutlined />}>
-              {t("搜索")}
-            </Button>
+            <div className="mining-query-actions">
+              <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>
+                {t("搜索")}
+              </Button>
+              <Button onClick={handleReset}>{t("重置")}</Button>
+            </div>
           </Form>
         </div>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <Button
             type="text"
-            size="small"
+            size="middle"
             icon={<FilterOutlined />}
             title={filterExpanded ? t("收起筛选") : t("展开筛选")}
             aria-label={filterExpanded ? t("收起筛选") : t("展开筛选")}
@@ -708,7 +721,7 @@ export default function MiningAgentSettingPage() {
           />
           <Button
             type="text"
-            size="small"
+            size="middle"
             icon={<ReloadOutlined />}
             title={t("刷新")}
             aria-label={t("刷新")}
@@ -718,14 +731,14 @@ export default function MiningAgentSettingPage() {
           {canConfigure && (
             <>
               <Button
-                size="small"
+                size="middle"
                 onClick={() => void handleRefreshAll()}
                 loading={(refreshAllMutation.isPending && submittingRefreshAll) || activeRefreshAllSite}
                 disabled={isRefreshTaskActive && !activeRefreshAllSite}
               >
                 {refreshAllButtonText}
               </Button>
-              <Button size="small" type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
+              <Button size="middle" type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
                 {t("新增代理设置")}
               </Button>
             </>
@@ -814,13 +827,13 @@ export default function MiningAgentSettingPage() {
         dataSource={listData.list}
         loading={listQuery.isLoading || listQuery.isFetching}
         size="middle"
-        className="custom-table edit-sets mt-9 overflow-hidden rounded-lg shadow-[0_2px_8px_rgba(0,0,0,0.05)]"
+        className="mining-list-table custom-table edit-sets"
         tableLayout="fixed"
-        scroll={{ x: 1643 + (canConfigure ? ACTION_COLUMN_WIDTH : 0) }}
+        scroll={{ x: 1671 + (canConfigure ? ACTION_COLUMN_WIDTH : 0) }}
         locale={tableLocale}
         pagination={false}
       />
-      <div className="mt-4 flex justify-center">
+      <div className="mining-list-pagination">
         <Pagination
           current={listData.page}
           pageSize={listData.pageSize}

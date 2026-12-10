@@ -1,13 +1,6 @@
 import { useMemo, useState } from "react";
-import {
-  AlertOutlined,
-  BarChartOutlined,
-  EnvironmentOutlined,
-  LineChartOutlined,
-  ReloadOutlined,
-} from "@ant-design/icons";
-import { Button, DatePicker, Radio, Spin, Tooltip } from "antd";
-import dayjs from "dayjs";
+import { AlertOutlined, BarChartOutlined, EnvironmentOutlined, LineChartOutlined } from "@ant-design/icons";
+import { Spin, Tooltip } from "antd";
 import { ReactEcharts } from "@/components/react-echarts";
 import {
   type CodeDistributionItem,
@@ -21,7 +14,6 @@ import { t } from "@/locales";
 
 interface FaultStatsPanelProps {
   timeMode: FaultStatsTimeMode;
-  selectedDate: string;
   timeLabel: string;
   loading?: boolean;
   siteDistribution: SiteDistributionItem[];
@@ -30,15 +22,11 @@ interface FaultStatsPanelProps {
   selectedSiteCode?: string;
   selectedSiteName?: string;
   selectedSiteCount: number;
-  onTimeModeChange: (mode: FaultStatsTimeMode) => void;
-  onSelectedDateChange: (date: string) => void;
   onSiteSelect: (siteCode: string, siteName: string) => void;
-  onRefresh: () => void;
 }
 
 export default function FaultStatsPanel({
   timeMode,
-  selectedDate,
   timeLabel,
   loading = false,
   siteDistribution,
@@ -47,10 +35,7 @@ export default function FaultStatsPanel({
   selectedSiteCode,
   selectedSiteName,
   selectedSiteCount,
-  onTimeModeChange,
-  onSelectedDateChange,
   onSiteSelect,
-  onRefresh,
 }: FaultStatsPanelProps) {
   const [hoveredCodeIndex, setHoveredCodeIndex] = useState<number | null>(null);
 
@@ -59,7 +44,7 @@ export default function FaultStatsPanel({
       tooltip: {
         trigger: "axis",
         backgroundColor: "rgba(255,255,255,0.98)",
-        borderColor: "#e8e8e8",
+        borderColor: "#e2e8f0",
         padding: [10, 12],
         extraCssText: "box-shadow:0 4px 12px rgba(0,0,0,0.08);",
         formatter: (params: unknown) => {
@@ -76,9 +61,11 @@ export default function FaultStatsPanel({
       xAxis: {
         type: "category",
         data: frequencyPoints.map((p) => p.label),
-        axisLine: { lineStyle: { color: "#e8e8e8" } },
+        axisTick: { show: false },
+        axisLine: { lineStyle: { color: "#dbe3ec" } },
         axisLabel: {
-          color: "#8c8c8c",
+          color: "#64748b",
+          hideOverlap: true,
           fontSize: 11,
           interval: frequencyPoints.length > 12 ? "auto" : 0,
           rotate: frequencyPoints.length > 12 ? 35 : 0,
@@ -92,32 +79,20 @@ export default function FaultStatsPanel({
         nameLocation: "middle",
         nameRotate: 90,
         nameGap: 42,
-        nameTextStyle: { color: "#8c8c8c", fontSize: 12 },
-        splitLine: { lineStyle: { color: "#f0f0f0", type: "dashed" } },
-        axisLabel: { color: "#8c8c8c" },
+        nameTextStyle: { color: "#64748b", fontSize: 12 },
+        splitLine: { lineStyle: { color: "#e2e8f0", type: "dashed" } },
+        axisLabel: { color: "#64748b" },
       },
       series: [
         {
           type: "line",
           data: frequencyPoints.map((p) => p.count),
           smooth: true,
+          showSymbol: frequencyPoints.length === 1,
           symbol: "circle",
-          symbolSize: 6,
-          lineStyle: { color: "#1677ff", width: 2.5 },
-          itemStyle: { color: "#1677ff" },
-          areaStyle: {
-            color: {
-              type: "linear",
-              x: 0,
-              y: 0,
-              x2: 0,
-              y2: 1,
-              colorStops: [
-                { offset: 0, color: "rgba(22, 119, 255, 0.25)" },
-                { offset: 1, color: "rgba(22, 119, 255, 0)" },
-              ],
-            },
-          },
+          symbolSize: 5,
+          lineStyle: { color: "#0d9488", width: 1.5 },
+          itemStyle: { color: "#0d9488" },
         },
       ],
     };
@@ -137,6 +112,7 @@ export default function FaultStatsPanel({
           center: ["50%", "50%"],
           avoidLabelOverlap: false,
           label: { show: false },
+          itemStyle: { borderColor: "#fff", borderWidth: 1 },
           data: codeDistribution.map((item, index) => ({
             name: item.code,
             value: item.count,
@@ -160,59 +136,21 @@ export default function FaultStatsPanel({
 
   return (
     <div className="fault-panel fault-monitor-overview bg-white rounded-lg border border-gray-200 p-5">
-      <div className="fault-command-header flex flex-wrap items-center justify-between gap-3 mb-4 pb-4 border-b border-gray-100">
-        <div className="min-w-0">
-          <h2 className="text-lg font-semibold m-0 flex items-center gap-2 flex-wrap">
-            <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" aria-hidden />
-            {t("故障监控")}
-            <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md shrink-0">
-              {t("数据实时更新")}
-            </span>
-            {selectedSiteName ? (
-              <span className="text-xs font-normal text-blue-700 bg-blue-50 border border-blue-100 px-2 py-0.5 rounded-full">
-                {selectedSiteName}
-              </span>
-            ) : null}
-          </h2>
-          <p className="text-xs text-gray-500 mt-1.5 mb-0 leading-relaxed max-w-3xl">
-            {t("智能汇总及动态监测所辖各矿池设备的在线运行故障")}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Radio.Group
-            value={timeMode}
-            onChange={(e) => onTimeModeChange(e.target.value)}
-            optionType="button"
-            buttonStyle="solid"
-            size="small"
-            options={[
-              { label: t("24小时内"), value: "24h" },
-              { label: t("按特定日期"), value: "customDate" },
-            ]}
-          />
-          {timeMode === "customDate" ? (
-            <DatePicker
-              size="small"
-              value={dayjs(selectedDate)}
-              onChange={(d) => {
-                if (d) onSelectedDateChange(d.format("YYYY-MM-DD"));
-              }}
-              allowClear={false}
-              disabledDate={(current) => current && current > dayjs().endOf("day")}
-            />
-          ) : null}
-          <Button type="text" icon={<ReloadOutlined />} onClick={onRefresh} />
-        </div>
-      </div>
-
-      <div className="fault-kpi-strip" aria-label="监控概览">
+      <div className="fault-kpi-strip" aria-label={t("监控概览")}>
         <div>
           <span className="fault-kpi-label">{t("监测场地")}</span>
           <strong>{loading ? "—" : siteDistribution.length.toLocaleString()}</strong>
           <span className="fault-kpi-unit">{t("个场地")}</span>
         </div>
         <div>
-          <span className="fault-kpi-label">{t("当前场地告警")}</span>
+          <span className="fault-kpi-label flex min-w-0 items-baseline gap-2">
+            <span className="shrink-0">{t("当前场地告警")}</span>
+            {selectedSiteName && (
+              <span className="truncate text-[11px] font-normal text-slate-500" title={selectedSiteName}>
+                {selectedSiteName}
+              </span>
+            )}
+          </span>
           <strong>{loading ? "—" : selectedSiteCount.toLocaleString()}</strong>
           <span className="fault-kpi-unit">{t("条记录")}</span>
         </div>
@@ -244,25 +182,26 @@ export default function FaultStatsPanel({
                       key={dist.siteCode}
                       type="button"
                       onClick={() => onSiteSelect(dist.siteCode, dist.siteName)}
-                      className={`w-full p-2.5 rounded-lg border transition-all ${
+                      aria-pressed={isSelected}
+                      className={`w-full p-2.5 rounded-lg border transition-colors focus-visible:outline-blue-600 ${
                         isSelected
-                          ? "bg-blue-50 border-blue-200 shadow-sm"
-                          : "bg-transparent border-transparent hover:bg-white"
+                          ? "bg-[#eaf3ff] border-[#bfd6f3]"
+                          : "bg-transparent border-transparent hover:bg-slate-50"
                       }`}
                     >
                       <div className="flex justify-between items-center text-xs mb-1.5 gap-2">
-                        <span className="font-semibold flex items-center gap-2 min-w-0 text-left">
+                        <span className="font-medium flex items-center gap-2 min-w-0 text-left">
                           <span
                             className={`w-2 h-2 rounded-full shrink-0 ${isSelected ? "bg-blue-600" : "bg-gray-300"}`}
                           />
                           <Tooltip title={dist.siteName} mouseEnterDelay={0.2}>
-                            <span className={`truncate ${isSelected ? "text-blue-900" : "text-gray-700"}`}>
+                            <span className={`truncate ${isSelected ? "text-[#1855a6]" : "text-slate-800"}`}>
                               {dist.siteName}
                             </span>
                           </Tooltip>
                         </span>
                         <span
-                          className={`shrink-0 font-mono text-[11px] ${isSelected ? "text-blue-700" : "text-gray-800"}`}
+                          className={`shrink-0 tabular-nums text-[11px] ${isSelected ? "text-[#1855a6]" : "text-slate-600"}`}
                         >
                           {t("{{count}} 条 (在架 {{siteOnShelfRatio}}%)", {
                             count: dist.count,
@@ -281,24 +220,26 @@ export default function FaultStatsPanel({
                 })
               )}
             </div>
-            <div className="bg-gray-800 text-white rounded-lg p-3 mt-4 flex items-center justify-between">
+            <div className="bg-slate-50 text-slate-800 ring-1 ring-inset ring-slate-200 rounded-lg p-3 mt-4 flex items-center justify-between">
               <div className="flex items-center gap-2 min-w-0">
-                <AlertOutlined className="text-rose-400 shrink-0" />
+                <AlertOutlined className="text-slate-500 shrink-0" />
                 <div className="min-w-0">
                   <Tooltip
                     title={t("{{value}} 故障计次", { value: selectedSiteName ?? t("当前场地") })}
                     mouseEnterDelay={0.2}
                   >
-                    <div className="text-[10px] text-gray-400 truncate cursor-default">
+                    <div className="text-[11px] text-slate-600 truncate cursor-default">
                       {t("{{value}} 故障计次", { value: selectedSiteName ?? t("当前场地") })}
                     </div>
                   </Tooltip>
-                  <div className="text-base font-bold font-mono">
+                  <div className="text-base font-semibold tabular-nums">
                     {t("{{selectedSiteCount}} 条", { selectedSiteCount: selectedSiteCount })}
                   </div>
                 </div>
               </div>
-              <span className="text-[10px] bg-gray-700 px-2 py-1 rounded shrink-0">{timeLabel}</span>
+              <span className="text-[11px] text-slate-600 bg-slate-100 px-2 py-1 rounded shrink-0">
+                {timeLabel}
+              </span>
             </div>
           </div>
 
@@ -309,7 +250,7 @@ export default function FaultStatsPanel({
                 <LineChartOutlined className="text-gray-500" />
                 {t("故障频次变化曲线")}
               </h3>
-              <span className="text-[10px] text-gray-400 font-mono">
+              <span className="text-[11px] text-slate-500 tabular-nums">
                 {timeMode === "24h" ? t("近24小时") : timeLabel}
               </span>
             </div>
@@ -353,10 +294,10 @@ export default function FaultStatsPanel({
                     className="!absolute !inset-0"
                   />
                   <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                    <span className="text-lg font-bold text-gray-900 font-mono leading-none">
+                    <span className="text-lg font-semibold text-slate-800 tabular-nums leading-none">
                       {pieCenterText.main}
                     </span>
-                    <span className="text-[10px] text-gray-400 mt-1 max-w-[72px] truncate text-center">
+                    <span className="text-[11px] text-slate-500 mt-1 max-w-[72px] truncate text-center">
                       {pieCenterText.sub}
                     </span>
                   </div>
@@ -366,7 +307,7 @@ export default function FaultStatsPanel({
                     <div
                       key={item.code}
                       className={`flex items-center justify-between text-[11px] px-1 py-0.5 rounded cursor-default ${
-                        hoveredCodeIndex === idx ? "bg-white" : ""
+                        hoveredCodeIndex === idx ? "bg-slate-100" : ""
                       }`}
                       onMouseEnter={() => setHoveredCodeIndex(idx)}
                       onMouseLeave={() => setHoveredCodeIndex(null)}
@@ -378,7 +319,7 @@ export default function FaultStatsPanel({
                         />
                         <span className="text-gray-700 truncate font-medium">{item.code}</span>
                       </span>
-                      <span className="font-mono font-semibold text-gray-900 shrink-0 ml-1">
+                      <span className="tabular-nums font-medium text-slate-800 shrink-0 ml-1">
                         {item.count} ({item.percentage}%)
                       </span>
                     </div>

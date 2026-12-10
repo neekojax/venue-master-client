@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
-import { Tag, Tooltip, Typography } from "antd";
+import { Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import { renderCopyableCell, renderMacCell, renderWorkerTag } from "./tableCells";
 import type { HashBoardData, TaskSnapshotItem } from "./types";
 import {
   formatSnapshotHashrate,
@@ -10,28 +10,7 @@ import {
   formatSnapshotTime,
 } from "./utils";
 
-import "./snapshotTableColumns.css";
-
 import { t } from "@/locales";
-
-const { Link } = Typography;
-
-function renderCopyableCell(value: string | number | null | undefined, content?: ReactNode) {
-  const text = formatSnapshotText(value);
-  if (!text.trim() || text === "-") return <span className="text-gray-400">-</span>;
-
-  return (
-    <span className="flex min-w-0 items-center">
-      <span className="min-w-0 truncate" title={text}>
-        {content ?? text}
-      </span>
-      <Typography.Text
-        className="snapshot-copy-action"
-        copyable={{ text, tooltips: [t("复制"), t("已复制")] }}
-      />
-    </span>
-  );
-}
 
 /** 表头统一处理：放得下就完整显示，放不下单行截断显示省略号，鼠标移入 Tooltip 展示全称 */
 function headerTitle(text: string) {
@@ -76,21 +55,6 @@ type HashBoardInfo = {
   hashrate?: number | string | null;
   temperature?: number | string | null;
 };
-
-function renderWorkerTag(value?: string) {
-  if (!value?.trim()) {
-    return <span className="text-gray-400">-</span>;
-  }
-  return (
-    <Tag
-      color="processing"
-      className="!m-0 max-w-full truncate !rounded-full !border-0 !px-2 !py-0 !text-xs"
-      title={value}
-    >
-      {value}
-    </Tag>
-  );
-}
 
 function renderHashrateCell(value?: number | null, fractionDigits = 2) {
   if (value == null || Number.isNaN(Number(value))) {
@@ -418,8 +382,7 @@ function buildColumnMap(
       key: "mac_address",
       width: 160,
       ellipsis: true,
-      render: (v: string | undefined) =>
-        renderCopyableCell(v, <Link className="!text-[#1677ff] !text-xs hover:!text-[#4096ff]">{v}</Link>),
+      render: renderMacCell,
     },
     control_board_sn: {
       title: t("控制板序列号"),

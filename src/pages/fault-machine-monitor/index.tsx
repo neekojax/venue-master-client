@@ -12,13 +12,21 @@ import { t } from "@/locales";
 export default function FaultMachineMonitorPage() {
   useAuthRedirect();
   const [activeTab, setActiveTab] = useState("monitor");
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
 
   return (
     <div className="fault-workspace">
       <Tabs
         className="fault-mode-tabs"
+        tabBarGutter={24}
         activeKey={activeTab}
         onChange={setActiveTab}
+        renderTabBar={(props, TabBar) => (
+          <div className="fault-workspace-toolbar">
+            <TabBar {...props} />
+            <div className="fault-stats-actions" ref={setToolbar} />
+          </div>
+        )}
         items={[
           {
             key: "monitor",
@@ -28,7 +36,7 @@ export default function FaultMachineMonitorPage() {
                 {t("故障监控")}
               </span>
             ),
-            children: <FaultMonitoring />,
+            children: <FaultMonitoring toolbar={activeTab === "monitor" ? toolbar : null} />,
           },
           {
             key: "prediction",
@@ -38,7 +46,7 @@ export default function FaultMachineMonitorPage() {
                 {t("故障预测")}
               </span>
             ),
-            children: <FaultPrediction />,
+            children: <FaultPrediction toolbar={activeTab === "prediction" ? toolbar : null} />,
           },
         ]}
       />

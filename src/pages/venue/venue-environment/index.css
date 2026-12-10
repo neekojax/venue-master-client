@@ -1,0 +1,344 @@
+.env-monitor {
+  container: environment / inline-size;
+  min-width: 0;
+  color: #1e293b;
+  font-variant-numeric: tabular-nums;
+}
+.env-monitor,
+.env-results {
+  display: grid;
+  gap: 16px;
+}
+.env-panel {
+  min-width: 0;
+  border: 1px solid #dce3eb;
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 2px 5px rgb(31 51 75 / 3%);
+}
+.env-toolbar,
+.env-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  padding: 14px 18px;
+}
+.env-group-head h3 {
+  margin: 0;
+  color: #203149;
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.env-controls,
+.env-toggle,
+.env-group-name,
+.env-group-counts,
+.env-group-tools,
+.env-updated,
+.env-history {
+  display: flex;
+  align-items: center;
+}
+.env-controls {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.env-toolbar {
+  padding-block: 10px;
+}
+.env-venue-select {
+  width: 248px;
+  max-width: 100%;
+}
+.env-toggle {
+  gap: 6px;
+  font-size: 13px;
+  color: #475569;
+  cursor: pointer;
+}
+.env-fault-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 5px;
+  border: 0;
+  border-radius: 5px;
+  font: inherit;
+  color: #b23b32;
+  background: transparent;
+  cursor: pointer;
+}
+.env-fault-count:hover,
+.env-fault-count[aria-pressed="true"] {
+  background: #fff0ed;
+  text-decoration: underline;
+}
+.env-group-counts,
+.env-group-tools {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  color: #64748b;
+  font-size: 12px;
+}
+.env-group-name {
+  min-width: 0;
+  gap: 10px;
+}
+.env-venue-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  color: #316bb2;
+  background: #eaf2fc;
+}
+.env-group-counts {
+  gap: 8px;
+  margin-top: 2px;
+}
+.env-group-head h3 a {
+  color: inherit;
+}
+.env-updated {
+  gap: 6px;
+}
+.env-history {
+  color: #2163b3;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid #d9e5f4;
+  border-radius: 6px;
+  font-weight: 500;
+}
+.env-group-head a:hover {
+  color: #185baf;
+  text-decoration: underline;
+}
+.env-group-head .env-history:hover {
+  background: #eff5fc;
+  text-decoration: none;
+}
+.env-probes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 14px;
+  border-top: 1px solid #e7ecf1;
+  border-radius: 0 0 12px 12px;
+  background: #f6f8fb;
+}
+.env-locations {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.env-locations-paired {
+  grid-column: span 2;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@container environment (min-width: 1080px) {
+  .env-probes {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container environment (min-width: 1620px) {
+  .env-probes {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+@container environment (max-width: 539px) {
+  .env-probes,
+  .env-locations-paired {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .env-locations-paired {
+    grid-column: auto;
+  }
+}
+.env-probe {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 156px;
+  padding: 14px 16px;
+  border: 1px solid #dfe5ec;
+  border-radius: 10px;
+  background: white;
+  box-shadow: 0 2px 4px rgb(26 46 71 / 4%);
+}
+.env-probe-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.env-probe-head h4 {
+  margin: 0;
+  color: #24344a;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.env-temperature,
+.env-secondary-readings {
+  margin: 0;
+}
+.env-probe dt,
+.env-secondary-readings > div,
+.env-time,
+.env-no-readings {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.env-probe dt,
+.env-time {
+  color: #586b7e;
+  font-size: 12px;
+}
+.env-probe svg {
+  flex: none;
+}
+.env-temperature dd {
+  margin: 3px 0 0;
+  color: #1a2d45;
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+.env-temperature small {
+  margin-inline-start: 3px;
+  color: #64748b;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: normal;
+}
+.env-secondary-readings,
+.env-no-readings + .env-time {
+  padding-top: 9px;
+  border-top: 1px solid #e7ecf2;
+}
+.env-secondary-readings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: auto;
+}
+.env-secondary-readings dd {
+  margin: 0;
+  color: #283b50;
+  font-weight: 600;
+  font-size: 13px;
+}
+.env-secondary-readings small {
+  font: inherit;
+}
+.env-probe dd[data-level] {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 5px;
+}
+.env-probe dd[data-level="warning"] {
+  color: #a34b09;
+}
+.env-probe dd[data-level="critical"] {
+  color: #b42318;
+}
+.env-probe dd[data-level] small {
+  color: inherit;
+}
+.env-value {
+  white-space: nowrap;
+}
+.env-reading-notice {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: normal;
+}
+.env-no-readings {
+  flex: 1;
+  gap: 8px;
+  color: #65778a;
+  font-size: 14px;
+}
+.env-time {
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.env-delay {
+  display: inline-block;
+  padding-inline: 6px;
+  border-radius: 4px;
+  color: #885717;
+  background: #fff5df;
+  font-size: 12px;
+}
+.env-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: #526073;
+  font-size: 12px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  line-height: 16px;
+  background: #f3f5f7;
+}
+.env-state::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+.env-state-ok {
+  color: #157451;
+  background: #edf7f2;
+}
+.env-state-ok::before {
+  background: #2c946d;
+}
+.env-state-fault {
+  background: #fff3f1;
+  color: #a63732;
+}
+.env-state-fault::before {
+  background: #d5574e;
+}
+.env-placeholder {
+  min-height: 150px;
+  display: grid;
+  place-content: center;
+}
+.env-pagination {
+  justify-self: end;
+}
+@container environment (max-width: 670px) {
+  .env-toolbar,
+  .env-group-head {
+    align-items: start;
+    padding: 12px;
+  }
+  .env-controls {
+    width: 100%;
+    gap: 8px;
+  }
+  .env-venue-select {
+    flex: 1 1 160px;
+  }
+}

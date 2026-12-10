@@ -21,6 +21,7 @@ import { useSelector, useSettingsStore } from "@/stores";
 
 import { getLanguage, t } from "@/locales";
 import ResizableHeaderCell from "@/pages/custody-statistics/statistics/components/ResizableHeaderCell";
+import { SiteTableName } from "@/pages/mining/SiteTableName";
 import { fetchDailyReport } from "@/pages/report/api.tsx";
 
 dayjs.extend(utc);
@@ -305,36 +306,24 @@ const App: React.FC = () => {
             localStorage.setItem("daily-report-site-name-column-width", String(nextWidth));
           },
         }) as any,
-      render: (text: string, record: { key?: any }) => {
+      render: (text: string, record: DataType) => {
         const isSpecialVenue = text === "Arct-HF01-J XP-AR-US" || text === "ARCT Technologies-HF02-AR-US";
         return (
-          <Tooltip
-            title={text}
-            placement="top"
-            overlayInnerStyle={{ color: "white" }}
-            style={{ color: "white" }}
-          >
-            <div
-              style={{
-                width: "100%",
-                overflow: "hidden",
-                color: isSpecialVenue ? "red" : "#333", // 特殊场地字体颜色为红色
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-                fontWeight: isSpecialVenue ? "bold" : "normal", // 加粗特殊场地
-              }}
-            >
-              {isSpecialVenue && (
-                <Tag color="red" style={{ marginLeft: 2 }}>
-                  {t("补充")}
-                </Tag>
-              )}
-              {/* {text} */}
-              <Link to={`/venue/detail/${record.key}`} className="text-blue-500 hover:underline">
+          <SiteTableName name={text}>
+            {isSpecialVenue && (
+              <Tag color="red" className="!m-0 shrink-0">
+                {t("补充")}
+              </Tag>
+            )}
+            <Tooltip title={text} trigger={["hover", "focus"]}>
+              <Link
+                to={`/venue/detail/${record.key}`}
+                className={`min-w-0 truncate text-blue-500 hover:underline ${isSpecialVenue ? "font-bold" : "font-normal"}`}
+              >
                 {text}
               </Link>
-            </div>
-          </Tooltip>
+            </Tooltip>
+          </SiteTableName>
         );
       },
     },

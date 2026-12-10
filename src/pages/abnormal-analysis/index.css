@@ -1,16 +1,280 @@
-/* Abnormal analysis page: slim scrollbar for the scrollable site list */
-.abnormal-slider::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+.anomaly-page {
+  display: grid;
+  gap: 16px;
+  max-width: 1600px;
+  min-width: 0;
+  margin-inline: auto;
+  color: #1e293b;
 }
-.abnormal-slider::-webkit-scrollbar-track {
-  background: #f1f5f9;
+
+.anomaly-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(322px, 1fr);
+  gap: 16px;
+}
+
+.anomaly-panel {
+  min-width: 0;
+  border: 1px solid #e2e8f0;
   border-radius: 10px;
+  background: #fff;
+  overflow: hidden;
 }
-.abnormal-slider::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 10px;
+
+.anomaly-heading,
+.anomaly-heading-group,
+.anomaly-actions,
+.anomaly-filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
-.abnormal-slider::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+
+.anomaly-heading {
+  min-height: 50px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #edf0f4;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.anomaly-overview .anomaly-heading h2 {
+  flex: none;
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.anomaly-heading-group {
+  min-width: 0;
+}
+.anomaly-scope,
+.anomaly-site-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.anomaly-scope {
+  color: #64748b;
+  font-size: 13px;
+}
+.anomaly-trend {
+  padding: 14px 16px 12px;
+}
+.anomaly-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: clamp(14px, 2.3vw, 40px);
+  row-gap: 6px;
+  margin: 0 0 12px;
+  font-variant-numeric: tabular-nums;
+}
+.anomaly-metrics dt {
+  font-size: 12px;
+  color: #64748b;
+}
+.anomaly-metrics dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #334155;
+}
+.anomaly-metrics > :first-child dd {
+  font-size: 23px;
+  color: #18243b;
+}
+.anomaly-metrics small {
+  font-size: 12px;
+  color: #64748b;
+  font-weight: 400;
+}
+.anomaly-plot {
+  height: 172px;
+  display: grid;
+  align-items: center;
+}
+.anomaly-state {
+  display: flex;
+  min-height: 165px;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  color: #64748b;
+}
+.anomaly-ranking {
+  font-variant-numeric: tabular-nums;
+}
+.anomaly-ranking .ant-table-tbody .ant-table-row {
+  cursor: pointer;
+}
+.anomaly-ranking .ant-table-tbody > .anomaly-site-selected > td,
+.anomaly-ranking .ant-table-tbody > .anomaly-site-selected:hover > td {
+  background: #eaf3ff !important;
+  color: #1855a6;
+}
+.anomaly-site-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+.anomaly-site-mark {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  border-radius: 4px;
+  background: #f1f4f6;
+}
+.anomaly-site-name:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  color: #1855a6;
+}
+.anomaly-detail {
+  container: anomaly-detail / inline-size;
+}
+.anomaly-detail .ant-tag.anomaly-tag-unknown {
+  color: #525967;
+  background: #f4f5f6;
+  border-color: #e3e5e8;
+}
+.anomaly-detail .ant-tag.anomaly-tag-non-owned {
+  color: #475d74;
+  background: #eff3f7;
+  border-color: #dce4ec;
+}
+.anomaly-detail:fullscreen {
+  border-radius: 0;
+  overflow: auto;
+}
+.anomaly-detail .anomaly-heading {
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-color: #e5e7eb;
+}
+.anomaly-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #edf0f4;
+  margin-bottom: 12px;
+}
+.anomaly-filter-main,
+.anomaly-filter-extra:not([hidden]) {
+  display: grid;
+  grid-column: 1;
+  grid-template-columns: min(32%, 360px) minmax(0, 1.15fr) repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 10px;
+}
+.anomaly-filter-main > *,
+.anomaly-filter-extra > * {
+  min-width: 0;
+  width: 100%;
+}
+.anomaly-filter-extra > .ant-picker {
+  min-height: 40px;
+}
+.anomaly-filter-actions {
+  grid-column: 2;
+  grid-row: 1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.anomaly-site-options {
+  max-width: calc(100vw - 24px);
+}
+.anomaly-site-options .ant-select-item-option {
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: #334155;
+}
+.anomaly-site-options .ant-select-item-option-content {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.anomaly-site-options .ant-select-item-option-selected {
+  background: #edf5ff;
+  color: #1855a6;
+  font-weight: 500;
+}
+.anomaly-site-options .ant-select-item-option-state {
+  align-self: center;
+  margin-inline-start: 12px;
+}
+.anomaly-filter-toggle.ant-btn {
+  gap: 6px;
+  color: #475569;
+  box-shadow: none;
+}
+.anomaly-filter-toggle.ant-btn[aria-expanded="true"] {
+  color: #1855a6;
+  border-color: #aacbf4;
+  background: #f0f6ff;
+}
+.anomaly-filter-chevron {
+  font-size: 10px;
+}
+.anomaly-filter-toggle[aria-expanded="true"] .anomaly-filter-chevron {
+  transform: rotate(180deg);
+}
+.anomaly-filter-count {
+  min-width: 18px;
+  padding-inline: 4px;
+  border-radius: 9px;
+  background: #e1edff;
+  color: #1855a6;
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.anomaly-filter-extra label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 400;
+}
+.anomaly-filter-extra label > .ant-select {
+  flex: 1;
+  min-width: 0;
+}
+@container anomaly-detail (max-width: 1199px) {
+  .anomaly-filter {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .anomaly-filter-actions {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+@container anomaly-detail (max-width: 879px) {
+  .anomaly-filter-main,
+  .anomaly-filter-extra:not([hidden]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container anomaly-detail (max-width: 499px) {
+  .anomaly-filter-main,
+  .anomaly-filter-extra:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .anomaly-filter-actions {
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 1060px) {
+  .anomaly-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

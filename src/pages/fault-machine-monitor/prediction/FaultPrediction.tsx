@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { ReloadOutlined, SearchOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Button, Card, Col, Form, Input, Row, Select, Space, Statistic, Table } from "antd";
@@ -18,7 +19,7 @@ import "./prediction.css";
 import { t } from "@/locales";
 import { useVenueList } from "@/pages/venue/hook/hook";
 
-export default function FaultPrediction() {
+export default function FaultPrediction({ toolbar }: { toolbar: HTMLDivElement | null }) {
   const [sessionId] = useState(() => crypto.randomUUID());
   const poolType = useSettingsStore((state) => state.poolType);
   // CANG 使用预测组织 1，其他运营组织使用组织 2；切换时隔离页面状态。
@@ -26,10 +27,16 @@ export default function FaultPrediction() {
     group_id: poolType === "CANG" ? "1" : "2",
     sessionId: `${sessionId}-${poolType}`,
   };
-  return <PredictionDashboard key={session.sessionId} session={session} />;
+  return <PredictionDashboard key={session.sessionId} session={session} toolbar={toolbar} />;
 }
 
-export function PredictionDashboard({ session }: { session: PredictionSession }) {
+export function PredictionDashboard({
+  session,
+  toolbar,
+}: {
+  session: PredictionSession;
+  toolbar: HTMLDivElement | null;
+}) {
   const [form] = Form.useForm<PredictionFilters>();
   const poolType = useSettingsStore((state) => state.poolType);
   const currentSites = useVenueList(poolType);
@@ -112,47 +119,42 @@ export function PredictionDashboard({ session }: { session: PredictionSession })
   };
   return (
     <div className="fault-page fault-prediction flex min-h-full flex-col gap-4">
-      <div className="fault-command-header fault-prediction-header flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-5">
-        <div>
-          <h2 className="m-0 flex items-center gap-2 text-lg font-semibold">
-            <span className="h-2 w-2 rounded-full bg-red-500" />
-            {t("故障预测")}
-            <span className="rounded-md border border-blue-100 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
+      {toolbar &&
+        createPortal(
+          <>
+            <span className="text-xs text-slate-500" title={t("最近七个自然日 · 按故障规则确定排查优先级")}>
               {t("七天分析")}
             </span>
-          </h2>
-          <p className="mb-0 mt-1.5 text-xs text-gray-500">
-            {t("最近七个自然日 · 按故障规则确定排查优先级")}
-          </p>
-        </div>
-        <Space wrap>
-          <Select
-            aria-label={t("预测场地")}
-            loading={currentSites.isLoading || sites.isLoading}
-            allowClear
-            showSearch
-            optionFilterProp="label"
-            placeholder={t("全部可访问场地")}
-            value={siteId}
-            style={{ width: 210 }}
-            options={siteOptions}
-            onChange={(id: number | undefined) => {
-              setSiteId(id);
-              setPage(1);
-              setSelectedMachine(undefined);
-              setFilters({});
-              form.resetFields();
-            }}
-          />
-          <Button
-            icon={<ReloadOutlined />}
-            loading={overview.isFetching || machines.isFetching || rankings.isFetching}
-            onClick={refresh}
-          >
-            {t("刷新")}
-          </Button>
-        </Space>
-      </div>
+            <Select
+              aria-label={t("预测场地")}
+              size="middle"
+              loading={currentSites.isLoading || sites.isLoading}
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              placeholder={t("全部可访问场地")}
+              value={siteId}
+              style={{ width: 210, maxWidth: "100%" }}
+              options={siteOptions}
+              onChange={(id: number | undefined) => {
+                setSiteId(id);
+                setPage(1);
+                setSelectedMachine(undefined);
+                setFilters({});
+                form.resetFields();
+              }}
+            />
+            <Button
+              icon={<ReloadOutlined />}
+              size="middle"
+              loading={overview.isFetching || machines.isFetching || rankings.isFetching}
+              onClick={refresh}
+            >
+              {t("刷新")}
+            </Button>
+          </>,
+          toolbar,
+        )}
       <RequestError error={currentSites.error} retry={() => void currentSites.refetch()} />
       <RequestError error={sites.error} retry={() => void sites.refetch()} />
       <RequestError error={overview.error} retry={() => void overview.refetch()} />

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Form } from "antd";
+import { createPortal } from "react-dom";
+import { ReloadOutlined } from "@ant-design/icons";
+import { Alert, Button, DatePicker, Form, Segmented } from "antd";
 import dayjs from "dayjs";
 import AbnormalLogPanel, { type AbnormalLogSearchValues } from "./components/AbnormalLogPanel";
 import FaultStatsPanel from "./components/FaultStatsPanel";
@@ -45,7 +47,7 @@ function searchValuesToFilters(values: AbnormalLogSearchValues): AbnormalLogFilt
   };
 }
 
-export default function FaultMonitoring() {
+export default function FaultMonitoring({ toolbar }: { toolbar: HTMLDivElement | null }) {
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
 
   const [form] = Form.useForm<AbnormalLogSearchValues>();
@@ -65,6 +67,7 @@ export default function FaultMonitoring() {
   const {
     data: summaryRes,
     isLoading: isSummaryLoading,
+    isFetching: isSummaryFetching,
     isError: isSummaryError,
     error: summaryError,
     refetch: refetchSummary,
@@ -73,6 +76,7 @@ export default function FaultMonitoring() {
   const {
     data: detailRes,
     isLoading: isDetailLoading,
+    isFetching: isDetailFetching,
     isError: isDetailError,
     error: detailError,
     refetch: refetchDetail,
@@ -172,8 +176,8 @@ export default function FaultMonitoring() {
       return;
     }
     void refetchSummary();
-    void refetchDetail();
-  }, [useMock, refetchSummary, refetchDetail]);
+    if (selectedStatsSiteCode) void refetchDetail();
+  }, [useMock, refetchSummary, refetchDetail, selectedStatsSiteCode]);
 
   const handleTableRefresh = useCallback(() => {
     if (useMock) {
@@ -221,6 +225,41 @@ export default function FaultMonitoring() {
 
   return (
     <div className="fault-page fault-monitor-page flex min-h-full flex-col gap-4">
+      {toolbar &&
+        createPortal(
+          <>
+            <Segmented<FaultStatsTimeMode>
+              aria-label={i18nT("时间范围")}
+              size="middle"
+              value={statsTimeMode}
+              onChange={setStatsTimeMode}
+              options={[
+                { label: i18nT("近24小时"), value: "24h" },
+                { label: i18nT("指定日期"), value: "customDate" },
+              ]}
+            />
+            {statsTimeMode === "customDate" && (
+              <DatePicker
+                aria-label={i18nT("选择日期")}
+                size="middle"
+                value={dayjs(statsSelectedDate)}
+                onChange={(date) => date && setStatsSelectedDate(date.format("YYYY-MM-DD"))}
+                allowClear={false}
+                disabledDate={(date) => date.isAfter(dayjs(), "day")}
+              />
+            )}
+            <Button
+              icon={<ReloadOutlined />}
+              type="text"
+              size="middle"
+              title={i18nT("刷新故障统计")}
+              aria-label={i18nT("刷新故障统计")}
+              loading={!useMock && (isSummaryFetching || isDetailFetching)}
+              onClick={handleStatsRefresh}
+            />
+          </>,
+          toolbar,
+        )}
       {statsErrorMessage ? (
         <Alert
           type="error"
@@ -235,7 +274,6 @@ export default function FaultMonitoring() {
       ) : null}
       <FaultStatsPanel
         timeMode={statsTimeMode}
-        selectedDate={statsSelectedDate}
         timeLabel={statsTimeLabel}
         loading={statsLoading}
         siteDistribution={siteDistribution}
@@ -244,10 +282,7 @@ export default function FaultMonitoring() {
         selectedSiteCode={selectedStatsSiteCode}
         selectedSiteName={selectedStatsSiteName}
         selectedSiteCount={selectedSiteCount}
-        onTimeModeChange={setStatsTimeMode}
-        onSelectedDateChange={setStatsSelectedDate}
         onSiteSelect={handleStatsSiteSelect}
-        onRefresh={handleStatsRefresh}
       />
 
       {logsErrorMessage ? (

@@ -9,17 +9,19 @@ import {
   SyncOutlined,
 } from "@ant-design/icons";
 import type { TableColumnsType } from "antd";
-import { Button, Form, Input, InputNumber, message, Modal, Select, Table, Tag } from "antd";
+import { Button, Form, Grid, Input, InputNumber, message, Modal, Select, Table, Tag, Tooltip } from "antd";
 import ExcelUpload from "@/components/excel-upload";
 import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 import useAuthRedirect from "@/hooks/useAuthRedirect.ts";
 import { useSelector, useSettingsStore } from "@/stores";
 
 import "./toolbar.css";
+import "@/pages/mining/management-list.css";
 
 import { t } from "@/locales";
 import ResizableHeaderCell from "@/pages/custody-statistics/statistics/components/ResizableHeaderCell";
 import { useMiningPoolList } from "@/pages/mining/hook.ts";
+import { SiteTableName } from "@/pages/mining/SiteTableName";
 import { useSubmissionReceipt } from "@/pages/reviews/my-submissions";
 import { uploadVenueExcel } from "@/pages/venue/api.tsx";
 import { useVenueList, useVenueNew, useVenueUpdate } from "@/pages/venue/hook/hook.ts";
@@ -51,12 +53,33 @@ interface Venue {
 
 type PoolStatusFilter = number | "待撤场" | "部分租赁" | "全部租赁";
 
+const operatingStatuses: Record<number, string> = { 0: "关机", 1: "活跃", 2: "已撤场", 3: "入库" };
+const statusColors: Record<string, string> = {
+  活跃: "#047857",
+  关机: "#b42318",
+  已撤场: "#64748b",
+  入库: "#2563a5",
+  待撤场: "#b54708",
+  部分租赁: "#925b0b",
+  全部租赁: "#6d46ab",
+};
+const statusFilters: PoolStatusFilter[] = [1, 0, 2, "待撤场", "部分租赁", "全部租赁"];
+
+function PoolStatusLabel({ status }: { status: string }) {
+  return (
+    <span className="venue-list__status-label" style={{ color: statusColors[status] }}>
+      {t(status)}
+    </span>
+  );
+}
+
 const VenueManagement: React.FC = () => {
   useAuthRedirect();
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
+  const { lg: pinColumns } = Grid.useBreakpoint();
   const [venueNameColumnWidth, setVenueNameColumnWidth] = useState<number>(() => {
     const storedWidth = localStorage.getItem("venue-setting-venue-name-column-width");
-    return storedWidth ? Number(storedWidth) || 220 : 220;
+    return Number(storedWidth) || 248;
   });
 
   const venuesQuery = useVenueList(poolType);
@@ -238,6 +261,9 @@ const VenueManagement: React.FC = () => {
       title: t("序号"),
       dataIndex: "id",
       width: 60,
+      align: "center",
+      className: "mining-list-index",
+      fixed: pinColumns ? "left" : undefined,
       onHeaderCell: () => ({ style: { whiteSpace: "nowrap" as const } }),
       onCell: () => ({ style: { whiteSpace: "nowrap" as const } }),
       render(_text: string, _record: any, index: number) {
@@ -248,7 +274,7 @@ const VenueManagement: React.FC = () => {
       title: t("场地名称"),
       dataIndex: "venue_name",
       width: venueNameColumnWidth,
-      fixed: "left" as const,
+      fixed: pinColumns ? "left" : undefined,
       onHeaderCell: () =>
         ({
           width: venueNameColumnWidth,
@@ -257,136 +283,80 @@ const VenueManagement: React.FC = () => {
             localStorage.setItem("venue-setting-venue-name-column-width", String(nextWidth));
           },
         }) as any,
-      render: (text: string, record: { id?: any; operation_mode?: number }) => {
-        const isHosted = Number(record.operation_mode) === 2;
-        return (
-          <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", overflow: "hidden" }}>
-            <div style={{ display: "flex", alignItems: "center", flex: 1, minWidth: 0, gap: 4 }}>
-              <Link
-                to={`/venue/detail/${record.id}`}
-                className="text-blue-500 hover:underline"
-                style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-              >
-                {text}
-              </Link>
-              <Button
-                type="text"
-                size="small"
-                aria-label={t("复制")}
-                icon={<CopyOutlined />}
-                onClick={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  void handleCopyVenueName(text);
-                }}
-              />
-            </div>
-            <Tag
-              style={
-                isHosted
-                  ? {
-                      marginInlineEnd: 0,
-                      marginLeft: "auto",
-                      color: "#2B64CB",
-                      background: "#EEF3FF",
-                      borderColor: "#B8C8FF",
-                    }
-                  : {
-                      marginInlineEnd: 0,
-                      marginLeft: "auto",
-                      color: "#C47B16",
-                      background: "#FFF7E6",
-                      borderColor: "#FFD49F",
-                    }
-              }
+      render: (text: string, record: Venue) => (
+        <SiteTableName name={text}>
+          <Tooltip title={text} trigger={["hover", "focus"]}>
+            <Link
+              to={`/venue/detail/${record.id}`}
+              className="min-w-0 truncate text-blue-600 hover:underline"
             >
-              {isHosted ? t("托管") : t("代管")}
-            </Tag>
-          </div>
-        );
-      },
+              {text}
+            </Link>
+          </Tooltip>
+          <Button
+            className="venue-list__copy"
+            type="text"
+            size="small"
+            title={t("复制")}
+            aria-label={`${t("复制")} ${text}`}
+            icon={<CopyOutlined />}
+            onClick={() => void handleCopyVenueName(text)}
+          />
+        </SiteTableName>
+      ),
       sorter: (a: Venue, b: Venue) => a.venue_name.localeCompare(b.venue_name),
+    },
+    {
+      title: t("场地属性"),
+      dataIndex: "operation_mode",
+      width: 104,
+      render: (value: number) =>
+        Number(value) === 2 ? <Tag color="blue">{t("托管")}</Tag> : <Tag>{t("代管")}</Tag>,
     },
     {
       title: t("子账户"),
       dataIndex: "pools",
       width: 260,
       render: (pools: Pool[]) => {
+        if (!pools?.length) return <span className="text-slate-400">—</span>;
         return (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            {Array.isArray(pools) &&
-              pools.map((pool, idx) => {
-                const s = Number(pool?.status ?? -1);
-                const operationalStatus =
-                  s === 1
-                    ? { text: t("活跃"), color: "green" }
-                    : s === 0
-                      ? { text: t("关机"), color: "red" }
-                      : s === 2
-                        ? { text: t("已撤场"), color: "orange" }
-                        : s === 3
-                          ? { text: t("入库"), color: "#1677ff" }
-                          : { text: "-", color: "#999" };
-                const leaseStatus =
-                  pool.account_lease_status === "部分租赁算力" ? "部分租赁" : pool.account_lease_status;
-                const shouldHideOperationalStatus =
-                  leaseStatus === "待撤场" || leaseStatus === "部分租赁" || leaseStatus === "全部租赁";
-                const shouldShowLeaseStatus = leaseStatus && leaseStatus !== "非租赁";
-                const leaseStatusColor =
-                  leaseStatus === "全部租赁"
-                    ? "#7c3aed"
-                    : leaseStatus === "部分租赁"
-                      ? "#d97706"
-                      : leaseStatus === "待撤场"
-                        ? "#d9480f"
-                        : "#6b7280";
-                const leasePower = Number(pool.leased_power);
-                const leasePowerText =
-                  leaseStatus === "部分租赁" && pool.leased_power != null && Number.isFinite(leasePower)
-                    ? t("租赁算力 {{value}}", { value: `${leasePower.toFixed(2)} P` })
-                    : "";
-                return (
-                  <span
-                    key={`${pool.pool_id}-${idx}`}
-                    style={{ display: "flex", alignItems: "center", gap: 8, lineHeight: 1.4, width: "100%" }}
-                  >
-                    <span
-                      style={{
-                        flex: 1,
-                        minWidth: 0,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                        color: "#333",
-                      }}
-                    >
-                      {pool.pool_name}
-                    </span>
-                    <span
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "flex-end",
-                        flexShrink: 0,
-                      }}
-                    >
-                      {!shouldHideOperationalStatus ? (
-                        <span style={{ color: operationalStatus.color, fontSize: 12 }}>
-                          {operationalStatus.text}
-                        </span>
-                      ) : null}
-                      {shouldShowLeaseStatus ? (
-                        <>
-                          <span style={{ color: leaseStatusColor, fontSize: 12 }}>{t(leaseStatus)}</span>
-                          {leasePowerText ? (
-                            <span className="text-xs text-gray-500 tabular-nums">{leasePowerText}</span>
-                          ) : null}
-                        </>
-                      ) : null}
-                    </span>
+          <div className="grid gap-1">
+            {pools.map((pool, idx) => {
+              const operationalStatus = operatingStatuses[Number(pool.status ?? -1)];
+              const leaseStatus =
+                pool.account_lease_status === "部分租赁算力" ? "部分租赁" : pool.account_lease_status;
+              const shouldHideOperationalStatus =
+                leaseStatus === "待撤场" || leaseStatus === "部分租赁" || leaseStatus === "全部租赁";
+              const shouldShowLeaseStatus = leaseStatus && leaseStatus !== "非租赁";
+              const leasePower = Number(pool.leased_power);
+              const leasePowerText =
+                leaseStatus === "部分租赁" && pool.leased_power != null && Number.isFinite(leasePower)
+                  ? t("租赁算力 {{value}}", { value: `${leasePower.toFixed(2)} P` })
+                  : "";
+              return (
+                <span key={`${pool.pool_id}-${idx}`} className="flex items-center gap-2 leading-snug">
+                  <span className="min-w-0 flex-1 truncate text-slate-800" title={pool.pool_name}>
+                    {pool.pool_name}
                   </span>
-                );
-              })}
+                  <span className="flex shrink-0 flex-col items-end">
+                    {!shouldHideOperationalStatus &&
+                      (operationalStatus ? (
+                        <PoolStatusLabel status={operationalStatus} />
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      ))}
+                    {shouldShowLeaseStatus ? (
+                      <>
+                        <PoolStatusLabel status={leaseStatus} />
+                        {leasePowerText ? (
+                          <span className="text-xs text-gray-500 tabular-nums">{leasePowerText}</span>
+                        ) : null}
+                      </>
+                    ) : null}
+                  </span>
+                </span>
+              );
+            })}
           </div>
         );
       },
@@ -395,6 +365,12 @@ const VenueManagement: React.FC = () => {
       title: t("场地代码"),
       dataIndex: "venue_code",
       width: 180,
+      ellipsis: true,
+      render: (code: string | null) => (
+        <span className="text-slate-600" title={code ?? undefined}>
+          {code || "—"}
+        </span>
+      ),
       sorter: (a: Venue, b: Venue) => (a.venue_code || "").localeCompare(b.venue_code || ""),
     },
     {
@@ -411,14 +387,10 @@ const VenueManagement: React.FC = () => {
         if (latitude == null && longitude == null) return <span>—</span>;
 
         return (
-          <span className="whitespace-nowrap tabular-nums">
-            {longitude != null ? (
-              <span style={{ color: "#d97706" }}>{formatCoordinate(longitude, "E", "W")}</span>
-            ) : null}
+          <span className="whitespace-nowrap text-slate-600 tabular-nums">
+            {longitude != null ? formatCoordinate(longitude, "E", "W") : null}
             {latitude != null && longitude != null ? ", " : ""}
-            {latitude != null ? (
-              <span style={{ color: "#1677ff" }}>{formatCoordinate(latitude, "N", "S")}</span>
-            ) : null}
+            {latitude != null ? formatCoordinate(latitude, "N", "S") : null}
           </span>
         );
       },
@@ -430,10 +402,12 @@ const VenueManagement: React.FC = () => {
       key: "action",
       width: 72,
       align: "center",
-      fixed: "right",
+      fixed: pinColumns ? "right" : undefined,
       render: (_, record) => (
         <Button
           type="link"
+          size="small"
+          title={t("编辑")}
           icon={<EditOutlined />}
           aria-label={t("编辑")}
           onClick={() => handleEdit(record)}
@@ -469,102 +443,67 @@ const VenueManagement: React.FC = () => {
   };
 
   return (
-    <div className="venue-list min-w-0 rounded-lg bg-white p-4 shadow-sm">
-      <div className="event-log-toolbar event-log-filters venue-list__toolbar mb-4" role="search">
-        <Input
-          size="middle"
-          className="venue-list__search"
-          aria-label={t("搜索场地名称、代码或地址")}
-          placeholder={t("搜索场地名称、代码或地址")}
-          prefix={<SearchOutlined className="text-gray-400" />}
-          allowClear
-          value={searchText}
-          onChange={(e) => {
-            setSearchText(e.target.value);
-            setCurrentPage(1);
-          }}
-        />
-        <div className="venue-list__options">
-          <Select<number[]>
-            size="middle"
-            className="venue-list__attribute"
-            mode="multiple"
-            maxTagCount="responsive"
-            aria-label={t("场地属性")}
-            placeholder={t("场地属性")}
-            allowClear
-            value={operationModes}
-            onChange={(values) => {
-              setOperationModes(values);
-              setCurrentPage(1);
-            }}
-          >
-            <Option value={1}>{t("代管")}</Option>
-            <Option value={2}>{t("托管")}</Option>
-          </Select>
-          <Select<PoolStatusFilter[]>
-            size="middle"
-            className="venue-list__status"
-            mode="multiple"
-            maxTagCount="responsive"
-            aria-label={t("按状态筛选")}
-            placeholder={t("按状态筛选")}
-            allowClear
-            value={poolStatuses}
-            onChange={(values) => {
-              setPoolStatuses(values);
-              setCurrentPage(1);
-            }}
-          >
-            <Option value={1}>
-              <span
-                style={{
-                  display: "inline-block",
-                  width: 6,
-                  height: 6,
-                  borderRadius: "50%",
-                  backgroundColor: "green",
-                  marginRight: 6,
-                }}
-              />
-              {t("活跃")}
-            </Option>
-            <Option value={0}>
-              <span
-                style={{
-                  display: "inline-block",
-                  width: 6,
-                  height: 6,
-                  borderRadius: "50%",
-                  backgroundColor: "red",
-                  marginRight: 6,
-                }}
-              />
-              {t("关机")}
-            </Option>
-            <Option value={2}>
-              <span
-                style={{
-                  display: "inline-block",
-                  width: 6,
-                  height: 6,
-                  borderRadius: "50%",
-                  backgroundColor: "#9CA3AF",
-                  marginRight: 6,
-                }}
-              />
-              {t("已撤场")}
-            </Option>
-            <Option value="待撤场">
-              <span style={{ color: "#d9480f" }}>{t("待撤场")}</span>
-            </Option>
-            <Option value="部分租赁">
-              <span style={{ color: "#d97706" }}>{t("部分租赁")}</span>
-            </Option>
-            <Option value="全部租赁">
-              <span style={{ color: "#7c3aed" }}>{t("全部租赁")}</span>
-            </Option>
-          </Select>
+    <div className="venue-list mining-management-list">
+      <div className="mining-list-toolbar venue-list__toolbar">
+        <div className="venue-list__filters" role="search">
+          <div className="venue-list__field venue-list__search">
+            <label htmlFor="venue-list-search">{t("搜索")}</label>
+            <Input
+              id="venue-list-search"
+              size="middle"
+              aria-label={t("搜索场地名称、代码或地址")}
+              placeholder={t("搜索场地名称、代码或地址")}
+              prefix={<SearchOutlined className="text-gray-400" />}
+              allowClear
+              value={searchText}
+              onChange={(e) => {
+                setSearchText(e.target.value);
+                setCurrentPage(1);
+              }}
+            />
+          </div>
+          <div className="venue-list__field">
+            <label htmlFor="venue-list-attribute">{t("场地属性")}</label>
+            <Select<number[]>
+              id="venue-list-attribute"
+              size="middle"
+              mode="multiple"
+              maxTagCount="responsive"
+              aria-label={t("场地属性")}
+              placeholder={t("全部")}
+              allowClear
+              value={operationModes}
+              onChange={(values) => {
+                setOperationModes(values);
+                setCurrentPage(1);
+              }}
+            >
+              <Option value={1}>{t("代管")}</Option>
+              <Option value={2}>{t("托管")}</Option>
+            </Select>
+          </div>
+          <div className="venue-list__field">
+            <label htmlFor="venue-list-status">{t("子账户状态")}</label>
+            <Select<PoolStatusFilter[]>
+              id="venue-list-status"
+              size="middle"
+              mode="multiple"
+              maxTagCount="responsive"
+              placeholder={t("全部")}
+              allowClear
+              value={poolStatuses}
+              onChange={(values) => {
+                setPoolStatuses(values);
+                setCurrentPage(1);
+              }}
+            >
+              {statusFilters.map((value) => (
+                <Option key={value} value={value}>
+                  <PoolStatusLabel status={typeof value === "number" ? operatingStatuses[value] : value} />
+                </Option>
+              ))}
+            </Select>
+          </div>
           <Button
             size="middle"
             icon={<SyncOutlined />}
@@ -593,12 +532,14 @@ const VenueManagement: React.FC = () => {
       </div>
 
       <Table
-        className="[&_.ant-table-thead>tr>th]:!py-2 [&_.ant-table-tbody>tr:not(.ant-table-measure-row)>td]:!py-2"
+        className="mining-list-table venue-list__table"
+        size="small"
+        tableLayout="fixed"
         components={{ header: { cell: ResizableHeaderCell } }}
         columns={columns}
         dataSource={filteredVenues}
         rowKey="id"
-        scroll={{ x: "max-content" }}
+        scroll={{ x: venueNameColumnWidth + 804 + (canEdit ? 72 : 0) }}
         pagination={{
           current: currentPage,
           pageSize,

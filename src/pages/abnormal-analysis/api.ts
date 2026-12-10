@@ -55,7 +55,7 @@ export interface SiteAnomalySiteListResponse {
   list: SiteAnomalySiteListItem[];
 }
 
-/** 场地异常列表：按 allTime 口径返回各场地异常数 */
+/** 场地异常列表：按昨日口径返回各场地异常数 */
 export const fetchSiteAnomalySiteList = async (venueType: string) => {
   return await fetchGet(`minerHashrate/siteAnomalySiteList/${venueType}`);
 };
