@@ -31,6 +31,9 @@ function normalizeMachineData(value: unknown): OtherPoolMachineAnomalyMachine[] 
   return value.map((item) => {
     const row = item as Partial<OtherPoolMachineAnomalyMachine>;
     return {
+      firstSeenAt: row.firstSeenAt ?? null,
+      lastSeenAt: row.lastSeenAt ?? null,
+      abnormal_observed_seconds: row.abnormal_observed_seconds ?? null,
       duration:
         row.duration &&
         Number.isSafeInteger(row.duration.samples) &&

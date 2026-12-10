@@ -151,6 +151,9 @@ export interface OtherPoolMachineAnomalySummary extends MinerCodeAnomalySummary 
 }
 
 export interface OtherPoolMachineAnomalyMachine {
+  firstSeenAt: string | null;
+  lastSeenAt: string | null;
+  abnormal_observed_seconds: number | null;
   duration: { seconds: number; samples: number } | null;
   mac: string;
   controlBoardSN: string;

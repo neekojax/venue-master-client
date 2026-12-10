@@ -1908,6 +1908,8 @@
   "获取异常矿工历史失败": "Failed to load abnormal miner history",
   "业务日期范围": "Business date range",
   "暂无可用时长": "Duration unavailable",
+  "首次发现异常（北京时间）": "First anomaly observed (UTC+8)",
+  "最近发现异常（北京时间）": "Last anomaly observed (UTC+8)",
   "当日累计异常时长": "Daily observed anomaly duration",
   "仅发现 1 次": "Observed once",
   "{{count}} 次非连续命中": "{{count}} isolated observations",

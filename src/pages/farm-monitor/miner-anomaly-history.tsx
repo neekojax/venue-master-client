@@ -15,6 +15,7 @@ import useAuthRedirect from "@/hooks/useAuthRedirect";
 import { useSettingsStore } from "@/stores";
 import { useSelector } from "@/stores/selectors";
 import { getCurrentBusinessDate } from "@/utils";
+import { convertUTCToLocal } from "@/utils/date";
 
 import { t } from "@/locales";
 
@@ -325,6 +326,10 @@ export default function MinerAnomalyHistoryPage() {
   );
 }
 
+function formatObservationTime(value: string | null) {
+  return value ? convertUTCToLocal(value, "YYYY-MM-DD HH:mm:ss", false, "Asia/Shanghai") : "—";
+}
+
 function DailyAnomalyMachines({
   venueType,
   row,
@@ -384,17 +389,30 @@ function DailyAnomalyMachines({
         ),
     },
     {
+      title: t("首次发现异常（北京时间）"),
+      dataIndex: "firstSeenAt",
+      width: 180,
+      render: formatObservationTime,
+    },
+    {
+      title: t("最近发现异常（北京时间）"),
+      dataIndex: "lastSeenAt",
+      width: 180,
+      render: formatObservationTime,
+    },
+    {
       title: t("当日累计异常时长"),
       key: "duration",
       width: 180,
       render: (_, machine) => {
-        const d = machine.duration;
-        if (!d) return detail.isFetching ? t("计算中") : t("暂无可用时长");
-        if (d.samples === 1) return t("仅发现 1 次");
-        if (d.seconds === 0) return t("{{count}} 次非连续命中", { count: d.samples });
-        const hours = Math.floor(d.seconds / 3600);
-        const minutes = Math.floor(d.seconds / 60) % 60;
-        const seconds = d.seconds % 60;
+        const elapsed = machine.abnormal_observed_seconds ?? machine.duration?.seconds;
+        if (elapsed == null) return detail.isFetching ? t("计算中") : t("暂无可用时长");
+        if (machine.duration?.samples === 1) return t("仅发现 1 次");
+        if (elapsed === 0 && machine.duration)
+          return t("{{count}} 次非连续命中", { count: machine.duration.samples });
+        const hours = Math.floor(elapsed / 3600);
+        const minutes = Math.floor(elapsed / 60) % 60;
+        const seconds = elapsed % 60;
         return [hours, minutes, seconds].map((n) => String(n).padStart(2, "0")).join(":");
       },
     },
@@ -417,6 +435,7 @@ function DailyAnomalyMachines({
         rowKey={(machine) => JSON.stringify([machine.mac, machine.controlBoardSN])}
         columns={machineColumns}
         dataSource={machines}
+        scroll={{ x: 1240 }}
         pagination={false}
         size="small"
         locale={{ emptyText: t("暂无异常矿工历史") }}
