@@ -17,7 +17,9 @@ import emptyAntIcon from "@/assets/empty-ant.png";
 import FormulaTooltip from "@/components/tooltip/FormulaTooltip";
 // @ts-ignore
 import FormulaYouxiaolvTooltip from "@/components/tooltip/FormulaYouxiaolvTooltip";
+import JakartaShareCell, { jakartaVenueId } from "./JakartaShareCell";
 import { useSelector, useSettingsStore } from "@/stores";
+import { formatSettlementAmount } from "@/utils/format";
 
 import { getLanguage, t } from "@/locales";
 import ResizableHeaderCell from "@/pages/custody-statistics/statistics/components/ResizableHeaderCell";
@@ -31,6 +33,7 @@ interface DataType {
   key: string;
   siteId: string;
   siteName: string;
+  jakartaSettlementDate?: string;
   btcOutput24h: number;
   isOverclocked: number;
   theoreticalPower: number;
@@ -284,6 +287,21 @@ const App: React.FC = () => {
   //   }
   // };
 
+  const settlementCell = (value: number, record: DataType, metric: "profit_btc" | "hashrate_ths") => {
+    const formatted = formatSettlementAmount(value.toFixed(metric === "profit_btc" ? 8 : 6));
+    if (poolType !== "CANG" || record.jakartaSettlementDate !== reportDate) return formatted;
+    return (
+      <JakartaShareCell
+        key={reportDate}
+        date={reportDate}
+        metric={metric}
+        venueId={record.key}
+        value={formatted}
+        reloadTick={reloadTick}
+      />
+    );
+  };
+
   const columns: ColumnsType<DataType> = [
     // {
     //   title: "场地编号",
@@ -333,7 +351,7 @@ const App: React.FC = () => {
       key: "btcOutput24h",
       width: 165,
       align: "left",
-      render: (value) => value.toFixed(8),
+      render: (value, record) => settlementCell(value, record, "profit_btc"),
       sorter: (a, b) => a.btcOutput24h - b.btcOutput24h,
     },
     {
@@ -371,7 +389,7 @@ const App: React.FC = () => {
       key: "power24h",
       width: 145,
       align: "left",
-      render: (value) => value.toFixed(6),
+      render: (value, record) => settlementCell(value, record, "hashrate_ths"),
       sorter: (a, b) => a.power24h - b.power24h,
     },
     {
@@ -709,11 +727,13 @@ const App: React.FC = () => {
   ];
 
   useEffect(() => {
+    let active = true;
     const fetchReportData = async () => {
       const dateToFetch = Array.isArray(selectedDate) ? selectedDate[0] : selectedDate; // formattedDate 是昨天的日期
       try {
         setLoading(true);
         const reportData = await fetchDailyReport(poolType, dateToFetch);
+        if (!active) return;
 
         // 检查 reportData 中的 data 属性是否有效
         if (reportData && reportData.data && reportData.data.dailyReportStatistics) {
@@ -727,6 +747,7 @@ const App: React.FC = () => {
               key: key,
               siteId: venue.venue_code,
               siteName: venue.venue_name,
+              jakartaSettlementDate: poolType === "CANG" && key === jakartaVenueId ? dateToFetch : undefined,
               btcOutput24h: venue.btcOutput24h || 0,
               isOverclocked: Number(venue.isOverclocked ?? venue.is_overclocked ?? 0),
               theoreticalPower: venue.theoreticalPower || 0,
@@ -805,11 +826,14 @@ const App: React.FC = () => {
       } catch (_error) {
         void _error;
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     fetchReportData();
+    return () => {
+      active = false;
+    };
   }, [selectedDate, poolType, reloadTick]);
 
   // useEffect(() => {
@@ -854,14 +878,14 @@ const App: React.FC = () => {
     const data = filteredData.map((item) => ({
       // "场地编号": item.siteId,
       场地名: item.siteName,
-      "24小时产出（BTC）": item.btcOutput24h.toFixed(8),
+      "24小时产出（BTC）": formatSettlementAmount(item.btcOutput24h.toFixed(8)),
       "产出效率(BTC/EH)": item.outputEfficiency.toFixed(4),
       "理论算力（E）": item.theoreticalPower.toFixed(6),
       变频理论算力: (item.isOverclocked === 1
         ? item.overclockTheoreticalPower
         : item.theoreticalPower
       ).toFixed(6),
-      "24小时算力（E）": item.power24h.toFixed(8),
+      "24小时算力（E）": formatSettlementAmount(item.power24h.toFixed(8)),
       "24小时有效率": item.effectiveRate24h.toFixed(2) + "%",
       变频24小时有效率:
         (item.isOverclocked === 1 ? item.overclockEffectiveRate24h : item.effectiveRate24h).toFixed(2) + "%",
@@ -1085,7 +1109,9 @@ const App: React.FC = () => {
 
                   <div className="text-[10px] text-slate-400 font-bold uppercase tracking-tighter flex items-center justify-between gap-2">
                     <span className="truncate">
-                      {t("24H总算力 {{value}}E", { value: (statistics.totalPower24h || 0).toFixed(2) })}
+                      {t("24H总算力 {{value}}E", {
+                        value: formatSettlementAmount((statistics.totalPower24h || 0).toFixed(2)),
+                      })}
                     </span>
                     {/* <span className="truncate">租赁算力 {(statistics.totalLeasedPower24h || 0).toFixed(2)}E</span> */}
                   </div>
@@ -1112,7 +1138,7 @@ const App: React.FC = () => {
                 </div>
                 <div className="flex items-baseline gap-0.5 leading-none mt-1.5">
                   <span className="text-2xl font-black text-slate-900 tracking-tighter">
-                    {(statistics.totalBtcOutput || 0).toFixed(4)}
+                    {formatSettlementAmount((statistics.totalBtcOutput || 0).toFixed(4))}
                   </span>
                   <span className="text-[11px] font-bold text-slate-400 ml-1.5 uppercase">BTC</span>
                 </div>

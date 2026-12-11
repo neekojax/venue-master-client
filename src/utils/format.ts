@@ -39,3 +39,10 @@ export const formatThousands = (value?: number | string | null): string => {
   if (isNaN(num)) return "--";
   return num.toLocaleString();
 };
+
+// 直接处理十进制字符串，保留账单里的有效位。
+export function formatSettlementAmount(value?: string | null): string {
+  if (value == null) return "—";
+  const trimmed = value.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+  return trimmed === "-0" ? "0" : trimmed;
+}
