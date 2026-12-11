@@ -46,22 +46,21 @@ const MiningPoolCard: React.FC<MiningPoolCardProps> = ({ poolType }) => {
   const [lastHashStatus, setLastHashStatus] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
-  const fetchData = async (poolType: string) => {
-    try {
-      const realTimeStatusResult = await fetchTotalRealTimeStatus(poolType);
-      setRealTimeStatus(realTimeStatusResult.data);
-
-      const lastHashStatusResult = await fetchTotalLastHashStatus(poolType);
-      setLastHashStatus(lastHashStatusResult.data);
-    } catch {
-      // Error handling
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    fetchData(poolType);
+    let active = true;
+    setLoading(true);
+    Promise.allSettled([fetchTotalRealTimeStatus(poolType), fetchTotalLastHashStatus(poolType)]).then(
+      ([realTime, history]) => {
+        if (!active) return;
+        setRealTimeStatus(realTime.status === "fulfilled" ? realTime.value.data : null);
+        setLastHashStatus(history.status === "fulfilled" ? history.value.data : null);
+        setLoading(false);
+      },
+    );
+
+    return () => {
+      active = false;
+    };
   }, [poolType]);
 
   const getEfficiencyPalette = (efficiency: number) => {
@@ -85,15 +84,28 @@ const MiningPoolCard: React.FC<MiningPoolCardProps> = ({ poolType }) => {
           </div>
         </div>
         <div className="grid grid-cols-2 gap-4 mb-6">
-          <div className="h-20 bg-slate-100 rounded-xl"></div>
-          <div className="h-20 bg-slate-100 rounded-xl"></div>
+          {/* 数字、间距和单位约占 10.5rem。窄指标格为第二行单位留出与实卡相同的高度。 */}
+          {[0, 1].map((tile) => (
+            <div
+              key={tile}
+              className="rounded-xl border border-transparent bg-slate-100 p-4 [container-type:inline-size]"
+              aria-hidden="true"
+            >
+              <div className="mb-1.5 h-4" />
+              <div className="h-8" />
+              <div className="mt-2 hidden h-5 [@container(max-width:10.5rem)]:block" />
+            </div>
+          ))}
         </div>
-        <div className="h-24 bg-slate-100 rounded-xl mb-6"></div>
-        <div className="space-y-4 flex-1">
-          <div className="h-6 bg-slate-100 rounded w-full"></div>
-          <div className="h-6 bg-slate-100 rounded w-full"></div>
-          <div className="h-6 bg-slate-100 rounded w-full"></div>
-          <div className="h-6 bg-slate-100 rounded w-full"></div>
+        <div className="mb-6 rounded-xl border border-transparent bg-slate-100 p-4">
+          <div className="h-20" />
+        </div>
+        <div className="flex flex-1 flex-col justify-center">
+          {[0, 1, 2, 3].map((row) => (
+            <div key={row} className="border-b border-transparent py-2.5 last:border-0">
+              <div className="h-5 rounded bg-slate-100" />
+            </div>
+          ))}
         </div>
       </div>
     );

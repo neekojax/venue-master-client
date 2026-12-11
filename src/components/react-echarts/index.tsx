@@ -22,40 +22,41 @@ export const ReactEcharts = forwardRef<RefProps, ReactEchartsProps>(function (
   const eleRef = useRef<HTMLDivElement | null>(null);
   const chartInstance = useRef<echarts.ECharts | null>(null);
 
-  echarts.use(renderer === "svg" ? SVGRenderer : CanvasRenderer);
-
   useImperativeHandle(ref, () => ({
     getEChartInstance: () => chartInstance.current,
   }));
 
   useEffect(() => {
-    if (!eleRef.current) return;
+    const element = eleRef.current;
+    if (!element) return;
 
-    chartInstance.current = echarts.init(eleRef.current, theme, { renderer });
+    echarts.use(renderer === "svg" ? SVGRenderer : CanvasRenderer);
+    const chart = echarts.init(element, theme, { renderer });
+    chartInstance.current = chart;
 
-    const resizeChart = () => {
-      chartInstance.current?.resize();
-    };
-
-    const resizeObserver = new ResizeObserver(() => {
-      resizeChart();
+    const resizeObserver = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (Math.round(width) !== chart.getWidth() || Math.round(height) !== chart.getHeight()) {
+        chart.resize();
+      }
     });
 
-    resizeObserver.observe(eleRef.current);
-    window.addEventListener("resize", resizeChart);
-
+    resizeObserver.observe(element);
     return () => {
       resizeObserver.disconnect();
-      window.removeEventListener("resize", resizeChart);
-      chartInstance.current?.dispose();
+      chart.dispose();
       chartInstance.current = null;
     };
   }, [theme, renderer]);
 
   useEffect(() => {
-    chartInstance.current?.setOption(option, true);
-    chartInstance.current?.resize();
-  }, [option]);
+    const chart = chartInstance.current;
+    if (!chart) return;
+    // resize consumes the pending option in one layout pass. Flush before callers read the canvas.
+    chart.setOption(option, { notMerge: true, lazyUpdate: true });
+    chart.resize();
+    chart.getZr().flush();
+  }, [option, theme, renderer]);
 
   return <div ref={eleRef} className={cn("w-full h-full", className)} style={style} />;
 });
