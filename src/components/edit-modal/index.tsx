@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { Alert, type FormInstance, Modal } from "antd";
+import type { EditModalAppearance } from "./appearance";
 
 type EditModalProps<T> = {
   open: boolean;
   okText?: string;
+  appearance?: EditModalAppearance;
   onCreate: (values: T) => Promise<unknown>;
   onCancel: () => void;
   initialValues: T;
@@ -14,6 +16,7 @@ type EditModalProps<T> = {
 export default function EditModal<T>({
   open,
   okText,
+  appearance,
   onCreate,
   onCancel,
   initialValues,
@@ -27,6 +30,7 @@ export default function EditModal<T>({
 
   return (
     <Modal
+      {...appearance}
       title={title} // 使用传入的标题
       open={open}
       okText={okText}

@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  ApartmentOutlined,
   CopyOutlined,
   EditOutlined,
+  EnvironmentOutlined,
   ImportOutlined,
   PlusOutlined,
   SearchOutlined,
@@ -10,6 +12,8 @@ import {
 } from "@ant-design/icons";
 import type { TableColumnsType } from "antd";
 import { Button, Form, Grid, Input, InputNumber, message, Modal, Select, Table, Tag, Tooltip } from "antd";
+import { recordFormModal } from "@/components/edit-modal/appearance";
+import { FormSection } from "@/components/edit-modal/form-section";
 import ExcelUpload from "@/components/excel-upload";
 import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 import useAuthRedirect from "@/hooks/useAuthRedirect.ts";
@@ -185,52 +189,50 @@ const VenueManagement: React.FC = () => {
     setIsModalVisible(true);
   };
 
-  const handleModalOk = () => {
-    form.validateFields().then((values) => {
-      // API convention: latitude is longitude; longitude is latitude.
-      values.latitude = values.latitude ?? null;
-      values.longitude = values.longitude ?? null;
-      if (currentVenue) {
-        // 编辑
-        updateMutation.mutate(
-          { ...values, id: currentVenue.id },
-          {
-            onSuccess: (result) => {
-              showReceipt(result.data.review_id);
-              setIsModalVisible(false);
-            },
-            onError: (error) => {
-              message.error(t("更新失败: {{message}}", { message: error.message }));
-            },
+  const submitVenue = (values: VenueInfoParam) => {
+    // API convention: latitude is longitude; longitude is latitude.
+    values.latitude = values.latitude ?? null;
+    values.longitude = values.longitude ?? null;
+    if (currentVenue) {
+      // 编辑
+      updateMutation.mutate(
+        { ...values, id: currentVenue.id },
+        {
+          onSuccess: (result) => {
+            showReceipt(result.data.review_id);
+            setIsModalVisible(false);
           },
-        );
-      } else {
-        // 新增
-        const venueUpdate: VenueInfoParam = {
-          id: 0,
-          venue_name: values.venue_name,
-          venue_code: values.venue_code,
-          address: values.address,
-          latitude: values.latitude,
-          longitude: values.longitude,
-          operation_mode: Number(values.operation_mode ?? 1),
-          miner_type: values.miner_type,
-        };
+          onError: (error) => {
+            message.error(t("更新失败: {{message}}", { message: error.message }));
+          },
+        },
+      );
+    } else {
+      // 新增
+      const venueUpdate: VenueInfoParam = {
+        id: 0,
+        venue_name: values.venue_name,
+        venue_code: values.venue_code,
+        address: values.address,
+        latitude: values.latitude,
+        longitude: values.longitude,
+        operation_mode: Number(values.operation_mode ?? 1),
+        miner_type: values.miner_type,
+      };
 
-        newMutation.mutate(
-          { poolType, data: venueUpdate },
-          {
-            onSuccess: (result) => {
-              showReceipt(result.data.review_id);
-              setIsModalVisible(false);
-            },
-            onError: (error) => {
-              message.error(t("创建失败: {{message}}", { message: error.message }));
-            },
+      newMutation.mutate(
+        { poolType, data: venueUpdate },
+        {
+          onSuccess: (result) => {
+            showReceipt(result.data.review_id);
+            setIsModalVisible(false);
           },
-        );
-      }
-    });
+          onError: (error) => {
+            message.error(t("创建失败: {{message}}", { message: error.message }));
+          },
+        },
+      );
+    }
   };
 
   const handleModalCancel = () => {
@@ -554,59 +556,64 @@ const VenueManagement: React.FC = () => {
       />
 
       <Modal
+        {...recordFormModal}
         title={currentVenue ? t("编辑场地") : t("新增场地")}
         open={isModalVisible && (currentVenue ? canEdit : canCreate)}
-        onOk={handleModalOk}
+        onOk={() => form.submit()}
         onCancel={handleModalCancel}
-        width={600}
-        footer={[
-          <Button key="back" onClick={handleModalCancel}>
-            {t("取消")}
-          </Button>,
-          <Button
-            key="submit"
-            type="primary"
-            loading={newMutation.isPending || updateMutation.isPending}
-            onClick={handleModalOk}
-          >
-            {t("提交审核")}
-          </Button>,
-        ]}
+        okText={t("提交审核")}
+        cancelText={t("取消")}
+        confirmLoading={newMutation.isPending || updateMutation.isPending}
       >
-        <Form form={form} layout="vertical" initialValues={currentVenue || undefined}>
-          <Form.Item
-            name="venue_name"
-            label={t("场地名称")}
-            rules={[{ required: true, message: t("请输入场地名称") }]}
-          >
-            <Input placeholder={t("请输入场地名称")} />
-          </Form.Item>
-          <Form.Item name="venue_code" label={t("场地代码")}>
-            <Input placeholder={t("请输入场地代码")} />
-          </Form.Item>
-
-          <Form.Item name="miner_type" label={t("托管机型")}>
-            <Input placeholder={t("托管机型")} />
-          </Form.Item>
-          <Form.Item name="operation_mode" label={t("场地属性")} initialValue={1}>
-            <Select>
-              <Option value={1}>{t("代管")}</Option>
-              <Option value={2}>{t("托管")}</Option>
-            </Select>
-          </Form.Item>
-          <div className="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-            <Form.Item name="latitude" label={t("经度")} rules={[{ type: "number", min: -180, max: 180 }]}>
-              <InputNumber min={-180} max={180} placeholder={t("可选")} style={{ width: "100%" }} />
-            </Form.Item>
-            <Form.Item name="longitude" label={t("纬度")} rules={[{ type: "number", min: -90, max: 90 }]}>
-              <InputNumber min={-90} max={90} placeholder={t("可选")} style={{ width: "100%" }} />
-            </Form.Item>
-          </div>
-          <Form.Item name="address" label={t("详细地址")}>
-            <TextArea rows={3} placeholder={t("请输入详细地址")} />
-          </Form.Item>
-          {/* 添加 ID 字段 */}
-          <Form.Item name="id" label={t("场地ID")} style={{ display: "none" }}>
+        <Form
+          name="venue_record"
+          form={form}
+          layout="vertical"
+          size="middle"
+          className="record-form"
+          initialValues={{ operation_mode: 1 }}
+          onFinish={submitVenue}
+          scrollToFirstError
+        >
+          <FormSection title={t("基础信息")} icon={<ApartmentOutlined />}>
+            <div className="record-form-grid">
+              <Form.Item
+                name="venue_name"
+                label={t("场地名称")}
+                rules={[{ required: true, message: t("请输入场地名称") }]}
+              >
+                <Input placeholder={t("请输入场地名称")} />
+              </Form.Item>
+              <Form.Item name="venue_code" label={t("场地代码")}>
+                <Input placeholder={t("请输入场地代码")} />
+              </Form.Item>
+              <Form.Item name="miner_type" label={t("托管机型")}>
+                <Input placeholder={t("托管机型")} />
+              </Form.Item>
+              <Form.Item name="operation_mode" label={t("场地属性")}>
+                <Select
+                  options={[
+                    { value: 1, label: t("代管") },
+                    { value: 2, label: t("托管") },
+                  ]}
+                />
+              </Form.Item>
+            </div>
+          </FormSection>
+          <FormSection title={t("位置")} icon={<EnvironmentOutlined />}>
+            <div className="record-form-grid">
+              <Form.Item className="record-form-grid-wide" name="address" label={t("详细地址")}>
+                <TextArea rows={2} placeholder={t("请输入详细地址")} />
+              </Form.Item>
+              <Form.Item name="latitude" label={t("经度")} rules={[{ type: "number", min: -180, max: 180 }]}>
+                <InputNumber min={-180} max={180} placeholder={t("可选")} />
+              </Form.Item>
+              <Form.Item name="longitude" label={t("纬度")} rules={[{ type: "number", min: -90, max: 90 }]}>
+                <InputNumber min={-90} max={90} placeholder={t("可选")} />
+              </Form.Item>
+            </div>
+          </FormSection>
+          <Form.Item name="id" hidden>
             <Input type="hidden" />
           </Form.Item>
         </Form>

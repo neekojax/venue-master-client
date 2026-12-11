@@ -1,55 +1,21 @@
 import { useEffect } from "react";
+import { ApartmentOutlined, ControlOutlined, LinkOutlined, LockOutlined } from "@ant-design/icons";
 import { Form, type FormInstance, Input, InputNumber, Radio, Select } from "antd";
+import { FormSection } from "@/components/edit-modal/form-section";
 import type { MiningPool } from "../type.tsx";
-import { useSelector, useSettingsStore } from "@/stores";
+import { useSettingsStore } from "@/stores";
 
-import { getLanguage, t } from "@/locales";
+import { t } from "@/locales";
 import { useVenueList } from "@/pages/venue/hook/hook.ts";
-
-const { Option } = Select;
+import type { VenueInfoParam } from "@/pages/venue/type.tsx";
 
 interface EditFormProps {
   initialValues: MiningPool;
   onFormInstanceReady: (instance: FormInstance<MiningPool>) => void;
 }
 
-//
-const formFields = [
-  { label: t("场地"), name: "venue_id", component: Select },
-  { label: t("子账户"), name: "pool_name", component: Input },
-  { label: t("场地主体"), name: "pool_type", component: Input },
-  // {
-  //   label: "场地主体",
-  //   name: "pool_type",
-  //   component: Select,
-  //   options: [
-  //     { value: "CANG", label: "CANG" },
-  //     { value: "NS", label: "NS" },
-  //     { value: "ND", label: "ND" },
-  //     { value: "KZ", label: "KZ" },
-  //   ],
-  // },
-  {
-    label: t("所属国家"),
-    name: "country",
-    component: Input,
-  },
-  // {
-  //   label: "能耗比",
-  //   name: "energy_ratio",
-  //   component: Input,
-  // },
-  // {
-  //   label: "基础托管费",
-  //   name: "basic_hosting_fee",
-  //   component: Input,
-  // },
-  { label: t("主链接"), name: "master_link", component: Input },
-  { label: t("备用链接"), name: "backup_link", component: Input },
-];
-
 // 新增时必须手动选择；编辑时由表单回填已保存的值，0 也是有效选择。
-export function CoolingModeField() {
+function CoolingModeField() {
   return (
     <Form.Item
       label={t("散热模式")}
@@ -57,6 +23,7 @@ export function CoolingModeField() {
       rules={[{ required: true, message: t("请选择散热模式") }]}
     >
       <Radio.Group
+        optionType="button"
         options={[
           { value: 1, label: t("风冷") },
           { value: 2, label: t("水冷") },
@@ -67,19 +34,86 @@ export function CoolingModeField() {
   );
 }
 
-export default function EditForm({ initialValues, onFormInstanceReady }: EditFormProps) {
-  const [form] = Form.useForm();
-  const isOverclocked = Form.useWatch("is_overclocked", form);
-  const showNDPoolType = useSettingsStore((state) => state.poolType);
-  useEffect(() => {
-    form.setFieldsValue({ pool_type: showNDPoolType });
-    // if (showNDPoolType == "CANG") {
-    //   form.setFieldsValue({ pool_type: 'CANGO' });
-    // }
-  }, [showNDPoolType]);
+export function PoolAccountFields() {
+  return (
+    <>
+      <Form.Item
+        label={t("子账户")}
+        name="pool_name"
+        rules={[{ required: true, message: t("请输入{{label}}", { label: t("子账户") }) }]}
+      >
+        <Input placeholder={t("请输入{{label}}", { label: t("子账户") })} />
+      </Form.Item>
+      <Form.Item
+        label={t("所属国家")}
+        name="country"
+        rules={[{ required: true, message: t("请输入{{label}}", { label: t("所属国家") }) }]}
+      >
+        <Input placeholder={t("请输入{{label}}", { label: t("所属国家") })} />
+      </Form.Item>
+      <Form.Item label={t("账户归属")} name="owner_type" initialValue={2} rules={[{ required: true }]}>
+        <Select
+          options={[
+            { value: 0, label: t("自营") },
+            { value: 1, label: t("客户") },
+            { value: 2, label: t("合资") },
+          ]}
+        />
+      </Form.Item>
+    </>
+  );
+}
 
-  const { poolType } = useSettingsStore(useSelector(["poolType"]));
+export function PoolOperatingFields({ maxHashrate }: { maxHashrate?: number }) {
+  const form = Form.useFormInstance();
+  const isOverclocked = Form.useWatch("is_overclocked", form);
+  return (
+    <div className="record-form-grid">
+      <CoolingModeField />
+      <Form.Item
+        label={t("是否变频")}
+        name="is_overclocked"
+        rules={[{ required: true, message: t("请选择是否变频") }]}
+      >
+        <Radio.Group
+          optionType="button"
+          options={[
+            { label: t("否"), value: 0 },
+            { label: t("是"), value: 1 },
+          ]}
+          onChange={(e) => {
+            if (e.target.value !== 1) form.setFieldValue("overclock_hashrate_per_machine", null);
+          }}
+        />
+      </Form.Item>
+      {isOverclocked === 1 && (
+        <Form.Item
+          className="pool-frequency-hashrate"
+          label={t("变频单机算力")}
+          name="overclock_hashrate_per_machine"
+          rules={[{ required: true, message: t("请输入变频单机算力") }]}
+        >
+          <InputNumber
+            min={0}
+            max={maxHashrate}
+            step={0.01}
+            addonAfter="TH/s"
+            placeholder={t("请输入变频单机算力")}
+          />
+        </Form.Item>
+      )}
+    </div>
+  );
+}
+
+export default function EditForm({ initialValues, onFormInstanceReady }: EditFormProps) {
+  const [form] = Form.useForm<MiningPool>();
+  const poolType = useSettingsStore((state) => state.poolType);
   const { data: venueList } = useVenueList(poolType);
+
+  useEffect(() => {
+    form.setFieldValue("pool_type", poolType);
+  }, [form, poolType]);
 
   useEffect(() => {
     onFormInstanceReady(form);
@@ -87,105 +121,68 @@ export default function EditForm({ initialValues, onFormInstanceReady }: EditFor
 
   return (
     <Form
-      layout="horizontal"
+      layout="vertical"
+      size="middle"
       form={form}
       name="form_in_modal"
       initialValues={initialValues}
       preserve={false}
-      labelAlign="left"
-      labelWrap
-      labelCol={{ flex: getLanguage() === "en" ? "0 0 150px" : "0 0 100px" }}
-      wrapperCol={{ flex: 10 }}
-      className="mt-4"
+      className="record-form"
     >
-      {formFields.map((field) => (
-        <Form.Item
-          key={field.name}
-          label={field.label}
-          name={field.name}
-          rules={
-            field.name === "backup_link"
-              ? []
-              : [
-                  {
-                    required: true,
-                    ...(field.name === "master_link" && { type: "string" as const, whitespace: true }),
-                    message: t("请输入{{label}}", { label: field.label }),
-                  },
-                ]
-          }
-        >
-          {field.component === Select && field.name === "venue_id" ? (
-            // 使用 venueList 渲染场地选择
-            <Select placeholder={t("请选择 {{label}}", { label: field.label })}>
-              {venueList?.data?.map((venue: { id: number; venue_name: string }) => (
-                <Option key={venue.id} value={venue.id}>
-                  {" "}
-                  {/* 使用 venue.id 和 venue.venue_name */}
-                  {venue.venue_name}
-                </Option>
-              ))}
-            </Select>
-          ) : (
-            // : field.component === Select ? (
-            //   <Select placeholder={`请选择 ${field.label}`}>
-            //     {field.options?.map((option) => (
-            //       <Option key={option.value} value={option.value}>
-            //         {option.label}
-            //       </Option>
-            //     ))}
-            //   </Select>
-            // )
-            <Input
-              placeholder={
-                field.name === "backup_link"
-                  ? t("选填，可稍后添加")
-                  : t("请输入{{label}}", { label: field.label })
-              }
-              disabled={field.name === "pool_type"}
-              // value={field.value}
+      <FormSection title={t("基础信息")} icon={<ApartmentOutlined />}>
+        <div className="record-form-grid-three">
+          <Form.Item
+            className="record-form-span-two"
+            label={t("场地")}
+            name="venue_id"
+            rules={[{ required: true, message: t("请选择场地") }]}
+          >
+            <Select
+              showSearch
+              optionFilterProp="label"
+              placeholder={t("请选择场地")}
+              options={venueList?.data?.map((venue: VenueInfoParam) => ({
+                value: venue.id,
+                label: venue.venue_name,
+              }))}
             />
-          )}
-        </Form.Item>
-      ))}
+          </Form.Item>
+          <Form.Item
+            label={t("场地主体")}
+            name="pool_type"
+            className="record-form-readonly"
+            required={false}
+            rules={[{ required: true }]}
+          >
+            <Input disabled suffix={<LockOutlined aria-hidden />} />
+          </Form.Item>
+          <PoolAccountFields />
+        </div>
+      </FormSection>
 
-      <Form.Item label={t("账户归属")} name="owner_type" initialValue={2} rules={[{ required: true }]}>
-        <Select>
-          <Option value={0}>{t("自营")}</Option>
-          <Option value={1}>{t("客户")}</Option>
-          <Option value={2}>{t("合资")}</Option>
-        </Select>
-      </Form.Item>
-
-      <CoolingModeField />
-
-      <Form.Item
-        label={t("是否变频")}
-        name="is_overclocked"
-        rules={[{ required: true, message: t("请选择是否变频") }]}
-      >
-        <Radio.Group
-          options={[
-            { label: t("否"), value: 0 },
-            { label: t("是"), value: 1 },
-          ]}
-          onChange={(e) => {
-            if (e.target.value !== 1) {
-              form.setFieldValue("overclock_hashrate_per_machine", null);
-            }
-          }}
-        />
-      </Form.Item>
-
-      {isOverclocked === 1 ? (
+      <FormSection title={t("矿池链接")} icon={<LinkOutlined />}>
         <Form.Item
-          label={t("变频单机算力")}
-          name="overclock_hashrate_per_machine"
-          rules={[{ required: true, message: t("请输入变频单机算力") }]}
+          label={t("主链接")}
+          name="master_link"
+          rules={[
+            {
+              required: true,
+              type: "string",
+              whitespace: true,
+              message: t("请输入{{label}}", { label: t("主链接") }),
+            },
+          ]}
         >
-          <InputNumber className="w-full" min={0} step={0.01} placeholder={t("请输入变频单机算力")} />
+          <Input placeholder={t("请输入{{label}}", { label: t("主链接") })} />
         </Form.Item>
-      ) : null}
+        <Form.Item label={t("备用链接")} name="backup_link">
+          <Input placeholder={t("选填，可稍后添加")} />
+        </Form.Item>
+      </FormSection>
+
+      <FormSection title={t("运行设置")} icon={<ControlOutlined />}>
+        <PoolOperatingFields />
+      </FormSection>
     </Form>
   );
 }

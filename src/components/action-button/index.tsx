@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { PlusOutlined } from "@ant-design/icons";
 import { Button } from "antd";
+import type { EditModalAppearance } from "../edit-modal/appearance";
 import EditModal from "../edit-modal/index.tsx";
 
 import { t } from "@/locales";
@@ -14,6 +15,7 @@ export enum ActionButtonMode {
 type ActionButtonProps<T> = {
   label: string; // 按钮的标签文本
   okText?: string;
+  modalAppearance?: EditModalAppearance;
   initialValues: T; // 初始值，能够根据外部传入的类型进行调整
   onSubmit: (values: T) => Promise<void>; // 提交处理函数
   FormComponent: React.FC<{ initialValues: T; onFormInstanceReady: (form: any) => void }>; // 传入表单组件
@@ -23,6 +25,7 @@ type ActionButtonProps<T> = {
 export const ActionButton = <T,>({
   label,
   okText,
+  modalAppearance,
   initialValues,
   onSubmit,
   FormComponent,
@@ -61,6 +64,7 @@ export const ActionButton = <T,>({
         </Button>
       )}
       <EditModal
+        appearance={modalAppearance}
         open={open}
         initialValues={initialValues}
         onCreate={handleSubmit}

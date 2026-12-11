@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { FaAdn, FaFish } from "react-icons/fa6";
 import { Link, useSearchParams } from "react-router-dom";
 import {
+  ApartmentOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
+  ControlOutlined,
   CopyOutlined,
   DeleteOutlined,
   EllipsisOutlined,
@@ -23,7 +25,6 @@ import {
   Dropdown,
   Form,
   Input,
-  InputNumber,
   message,
   Modal,
   Radio,
@@ -36,6 +37,8 @@ import {
 } from "antd";
 import dayjs, { Dayjs } from "dayjs";
 import ActionButton, { ActionButtonMode } from "@/components/action-button";
+import { recordFormModal } from "@/components/edit-modal/appearance";
+import { FormSection } from "@/components/edit-modal/form-section";
 import EditTable from "@/components/edit-table";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import { accountNotices, AccountReviewCell } from "./pending-account";
@@ -56,7 +59,7 @@ import ExcelUpload from "@/components/excel-upload";
 import { t } from "@/locales";
 import ResizableHeaderCell from "@/pages/custody-statistics/statistics/components/ResizableHeaderCell";
 import { submitBackupPool, uploadMiningPoolExcel } from "@/pages/mining/api.tsx";
-import EditForm, { CoolingModeField } from "@/pages/mining/components/edit-form.tsx";
+import EditForm, { PoolAccountFields, PoolOperatingFields } from "@/pages/mining/components/edit-form.tsx";
 import {
   useAssetPoolRecordRebuild,
   useAssetSiteInfoList,
@@ -339,24 +342,6 @@ export default function MiningSettingPage() {
     setIsModalOpen(true);
   };
 
-  type FieldType = {
-    key?: number;
-    id?: number;
-    venue_id: number;
-    pool_name?: string;
-    pool_type?: string;
-    status?: number;
-    country?: string;
-    owner_type?: number;
-    pool_category?: string;
-    is_overclocked?: number;
-    overclock_hashrate_per_machine?: number | null;
-    // energy_ratio?: number;
-    // basic_hosting_fee?: number;
-    heat_diss_mode?: number;
-    link?: string;
-  };
-
   const handleOk = async () => {
     try {
       const values = await form.validateFields();
@@ -603,11 +588,14 @@ export default function MiningSettingPage() {
       );
       setTableData(newData); // 设置表格数据源
     }
-    if (isModalOpen) {
-      //console.log("56565", currentRow?.id);
-      form.setFieldsValue(currentRow); // 设置表单初始值
+  }, [assetSiteList, poolsData]);
+
+  useEffect(() => {
+    if (isModalOpen && currentRow) {
+      form.resetFields();
+      form.setFieldsValue(currentRow);
     }
-  }, [assetSiteList, poolsData, currentRow, editableKey]);
+  }, [form, currentRow, isModalOpen]);
 
   const canCreate = allows("mining-account:create");
   const canEdit = allows("mining-account:update");
@@ -1442,7 +1430,7 @@ export default function MiningSettingPage() {
                     <ActionButton
                       label={t("添加矿池")}
                       okText={t("提交审核")}
-                      size="small"
+                      modalAppearance={recordFormModal}
                       // @ts-ignore
                       initialValues={emptyData}
                       onSubmit={handleNewMiningPool}
@@ -1758,9 +1746,8 @@ export default function MiningSettingPage() {
           </div>
         </Modal>
         <Modal
-          title={t("修改矿池")}
-          className="editModal"
-          closable={{ "aria-label": "Custom Close Button" }}
+          {...recordFormModal}
+          title={t("编辑子账户")}
           open={isModalOpen}
           onOk={handleOk}
           okText={t("提交审核")}
@@ -1770,182 +1757,73 @@ export default function MiningSettingPage() {
           <Form
             name="basic"
             form={form}
-            labelCol={{ span: 8 }}
-            labelWrap
-            wrapperCol={{ span: 16 }}
-            style={{ maxWidth: 600 }}
-            initialValues={{ remember: true }}
-            // onFinish={onFinish}
-            // onFinishFailed={onFinishFailed}
+            layout="vertical"
+            size="middle"
+            className="record-form"
             autoComplete="off"
           >
-            {/* <Form.Item<FieldType>
-            label="ID"
-            name="id"
-          >
-            <Input />
-          </Form.Item> */}
-            <Form.Item<FieldType>
-              label={t("子账户名称")}
-              name="pool_name"
-              rules={[{ required: true, message: "Please input your pool pool_name!" }]}
-            >
-              <Input />
-            </Form.Item>
-
-            <Form.Item<FieldType>
-              label={t("场地")}
-              name="venue_id" // 用于存储选中的场地 ID
-              rules={[{ required: true, message: t("请选择场地!") }]} // 添加验证规则
-            >
-              <Select
-                disabled
-                placeholder={t("请选择场地")}
-                allowClear
-                style={{ width: "100%" }} // 设置宽度为100%
+            <FormSection title={t("基础信息")} icon={<ApartmentOutlined />}>
+              <div className="record-form-grid-three">
+                <Form.Item
+                  className="record-form-span-two"
+                  label={t("场地")}
+                  name="venue_id"
+                  required={false}
+                  rules={[{ required: true, message: t("请选择场地") }]}
+                >
+                  <Select
+                    disabled
+                    placeholder={t("请选择场地")}
+                    options={venueList?.data?.map((venue: { id: number; venue_name: string }) => ({
+                      value: venue.id,
+                      label: venue.venue_name,
+                    }))}
+                  />
+                </Form.Item>
+                <Form.Item
+                  label={t("矿池类型")}
+                  name="pool_category"
+                  rules={[{ required: true, message: t("请选择矿池类型") }]}
+                >
+                  <Select
+                    allowClear
+                    placeholder={t("请选择矿池类型")}
+                    options={[
+                      { value: "主矿池", label: t("主矿池") },
+                      { value: "备用矿池", label: t("备用矿池") },
+                    ]}
+                  />
+                </Form.Item>
+                <PoolAccountFields />
+              </div>
+            </FormSection>
+            <FormSection title={t("矿池链接")} icon={<LinkOutlined />}>
+              <Form.Item
+                label={t("链接")}
+                name="link"
+                rules={[{ required: true, message: t("请输入{{label}}", { label: t("链接") }) }]}
               >
-                {venueList?.data?.map((venue: { id: number; venue_name: string }) => (
-                  <Option key={venue.id} value={venue.id}>
-                    {venue.venue_name}
-                  </Option>
-                ))}
-              </Select>
-            </Form.Item>
-
-            {/* <Form.Item<FieldType>
-            label="矿池类型"
-            name="pool_type"
-            rules={[{ required: true, message: "Please input your pool_type!" }]}
-          >
-            <Input />
-          </Form.Item> */}
-
-            <Form.Item<FieldType>
-              label={t("场地类型")}
-              name="pool_category"
-              rules={[{ required: true, message: "Please input your pool_category!" }]}
-            >
-              <Select
-                placeholder={t("请选择场地类型")}
-                // onChange={onGenderChange}
-                allowClear
-                style={{ backgroundColor: "white" }}
+                <Input />
+              </Form.Item>
+            </FormSection>
+            <FormSection title={t("运行设置")} icon={<ControlOutlined />}>
+              <Form.Item
+                label={t("子账户状态")}
+                name="status"
+                rules={[{ required: true, message: t("请选择状态") }]}
               >
-                <Option value="主矿池">{t("主矿池")}</Option>
-                <Option value="备用矿池">{t("备用矿池")}</Option>
-              </Select>
-            </Form.Item>
-
-            <Form.Item<FieldType>
-              label={t("所属国家")}
-              name="country"
-              rules={[{ required: true, message: "Please input your country!" }]}
-            >
-              <Input />
-            </Form.Item>
-            <Form.Item<FieldType>
-              label={t("账户归属")}
-              name="owner_type"
-              initialValue={2}
-              rules={[{ required: true, message: t("请选择账户归属") }]}
-            >
-              <Select>
-                <Option value={0}>{t("自营")}</Option>
-                <Option value={1}>{t("客户")}</Option>
-                <Option value={2}>{t("合资")}</Option>
-              </Select>
-            </Form.Item>
-
-            <Form.Item<FieldType>
-              label={t("状态")}
-              name="status"
-              rules={[{ required: true, message: "Please input your country!" }]}
-            >
-              <Radio.Group
-                name="radiogroup"
-                defaultValue={1}
-                options={[
-                  { value: 0, label: t("关机") },
-                  { value: 1, label: t("活跃") },
-                  { value: 2, label: t("已撤场") },
-                  { value: 3, label: t("入库") },
-                ]}
-              />
-            </Form.Item>
-
-            <CoolingModeField />
-
-            <Form.Item<FieldType>
-              label={t("是否变频")}
-              name="is_overclocked"
-              rules={[{ required: true, message: t("请选择是否变频!") }]}
-            >
-              <Radio.Group
-                options={[
-                  { value: 0, label: t("否") },
-                  { value: 1, label: t("是") },
-                ]}
-                onChange={(e) => {
-                  if (e.target.value !== 1) {
-                    form.setFieldValue("overclock_hashrate_per_machine", null);
-                  }
-                }}
-              />
-            </Form.Item>
-
-            <Form.Item noStyle shouldUpdate={(prev, curr) => prev.is_overclocked !== curr.is_overclocked}>
-              {({ getFieldValue }) =>
-                getFieldValue("is_overclocked") === 1 ? (
-                  <Form.Item<FieldType>
-                    label={t("变频单机算力")}
-                    name="overclock_hashrate_per_machine"
-                    rules={[{ required: true, message: "Please input your variable-frequency hashrate!" }]}
-                  >
-                    <InputNumber style={{ width: 200 }} min={0} max={100000} step="0.01" />
-                  </Form.Item>
-                ) : null
-              }
-            </Form.Item>
-
-            {/* <Form.Item<FieldType>
-              label="能耗比"
-              name="energy_ratio"
-              rules={[{ required: true, message: "Please input your energy_ratio!" }]}
-            >
-             
-              <InputNumber<string>
-                style={{ width: 200 }}
-                // defaultValue="1"
-                min="0"
-                max="100000"
-                step="0.01"
-                stringMode
-              />
-            </Form.Item>
-
-            <Form.Item<FieldType>
-              label="托管费"
-              name="basic_hosting_fee"
-              rules={[{ required: true, message: "Please input your basic_hosting_fee!" }]}
-            >
-            
-              <InputNumber<string>
-                style={{ width: 200 }}
-                // defaultValue="1"
-                min="0"
-                max="100000"
-                step="0.01"
-                stringMode
-              />
-            </Form.Item> */}
-
-            <Form.Item<FieldType>
-              label="Link"
-              name="link"
-              rules={[{ required: true, message: "Please input your link!" }]}
-            >
-              <Input />
-            </Form.Item>
+                <Radio.Group
+                  optionType="button"
+                  options={[
+                    { value: 0, label: t("关机") },
+                    { value: 1, label: t("活跃") },
+                    { value: 2, label: t("已撤场") },
+                    { value: 3, label: t("入库") },
+                  ]}
+                />
+              </Form.Item>
+              <PoolOperatingFields maxHashrate={100000} />
+            </FormSection>
           </Form>
         </Modal>
 
