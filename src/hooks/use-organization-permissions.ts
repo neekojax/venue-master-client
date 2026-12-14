@@ -6,7 +6,7 @@ import { checkPermission } from "@/service/api/auth";
 
 export function useOrganizationPermissions() {
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
-  const { data, isPending, error } = useQuery({
+  const { data, isPending, error, refetch } = useQuery({
     queryKey: ["organization-permissions", localStorage.getItem("user_id"), poolType],
     queryFn: checkPermission,
   });
@@ -16,6 +16,7 @@ export function useOrganizationPermissions() {
     organization: poolType,
     isPending,
     error,
+    refetch,
     allows,
     platformReviewer:
       !!data?.data?.platform_reviewer &&

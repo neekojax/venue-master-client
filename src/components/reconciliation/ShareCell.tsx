@@ -2,57 +2,22 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Button, Drawer, message, Spin } from "antd";
 import { ExternalLink } from "lucide-react";
+import { agreed, type Day, type Metric, share, sharePath, type Week } from "./useReconciliation";
 import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
+import { getLoginAccountId } from "@/utils/account-preferences";
 import { formatSettlementAmount } from "@/utils/format";
 
 import { fetchGet } from "@/helper/fetchHelper";
 import { t } from "@/locales";
 
-export const jakartaVenueId = "254";
-type Metric = "profit_btc" | "hashrate_ths";
-type Amounts = Record<Metric, string>;
-
-interface AccountSettlement {
-  reconciliation_account_id?: string;
-  account_name: string;
-  settlement: Amounts | null;
-}
-
-interface Comparison {
-  settlement_date: string;
-  organization: string;
-  beneficiary_venue_id: number;
-  venue_name: string;
-  share_bps: number;
-  required_account_count: number;
-  configured_account_count: number;
-  reported_account_count: number;
-  source_accounts?: AccountSettlement[];
-  source_total: Amounts | null;
-  expected: Amounts | null;
-  actual: Amounts | null;
-  difference: Amounts | null;
-  status: "matched" | "mismatch" | "incomplete";
-  issues: string[];
-}
-
 const issues: Record<string, string> = {
-  source_account_count_mismatch: "配置的来源账户数与约定不符",
   source_records_missing: "部分来源账户缺少当日账单",
   source_share_rate_mismatch: "来源账户的分成配置与约定不符",
   actual_settlement_missing: "场地尚无当日正式结算",
   actual_settlement_duplicated: "正式矿池当天有重复结算记录",
 };
 
-function share(data: Comparison, metric: Metric): string | null {
-  if (!data.source_total || !data.actual || data.status === "incomplete") return null;
-  const total = Number(data.source_total[metric]);
-  const actual = Number(data.actual[metric]);
-  if (total === 0 || !Number.isFinite(total) || !Number.isFinite(actual)) return null;
-  return `${((actual / total) * 100).toFixed(2)}%`;
-}
-
-async function openObserver(venueId: number, accountId: string, accountName: string) {
+async function openObserver(organization: string, venueId: number, accountId: string, accountName: string) {
   // 在点击事件中先打开标签页，避免异步取回链接后被浏览器拦截。
   const tab = window.open("about:blank", "_blank");
   if (!tab) {
@@ -61,7 +26,7 @@ async function openObserver(venueId: number, accountId: string, accountName: str
   }
   tab.opener = null;
   try {
-    const { data } = await fetchGet(`/miningPool/reconciliation/CANG/${venueId}/observer/${accountId}`);
+    const { data } = await fetchGet(`${sharePath(organization, venueId)}/observer/${accountId}`);
     const url = new URL(data.observer_url);
     if (
       url.protocol !== "https:" ||
@@ -77,7 +42,7 @@ async function openObserver(venueId: number, accountId: string, accountName: str
   }
 }
 
-function AccountDetails({ data }: { data: Comparison }) {
+function AccountDetails({ data }: { data: Day }) {
   const { organization, allows } = useOrganizationPermissions();
   const canOpen = organization === data.organization && allows("mining-account:read");
   const accounts = data.source_accounts;
@@ -118,7 +83,9 @@ function AccountDetails({ data }: { data: Comparison }) {
                         size="small"
                         className="!h-auto !gap-1 !whitespace-normal !p-0 !text-left"
                         title={t("在新标签页打开 AntPool 观察者页面")}
-                        onClick={() => void openObserver(data.beneficiary_venue_id, id, account_name)}
+                        onClick={() =>
+                          void openObserver(data.organization, data.beneficiary_venue_id, id, account_name)
+                        }
                       >
                         {account_name}
                         <ExternalLink size={13} aria-hidden="true" className="shrink-0" />
@@ -150,13 +117,13 @@ function AccountDetails({ data }: { data: Comparison }) {
   );
 }
 
-function Detail({ data, metric }: { data: Comparison; metric: Metric }) {
-  const rate = (data.share_bps / 100).toFixed(2) + "%";
+function Detail({ data, metric }: { data: Day; metric: Metric }) {
+  const rate = agreed(data);
   const metrics: Metric[] =
     metric === "profit_btc" ? ["profit_btc", "hashrate_ths"] : ["hashrate_ths", "profit_btc"];
   const rows: [string, (key: Metric) => string][] = [
     [t("来源账户已采合计"), (key) => formatSettlementAmount(data.source_total?.[key])],
-    [t("约定分成"), () => rate],
+    [t("额定分成"), () => rate],
     [t("应分结算"), (key) => formatSettlementAmount(data.expected?.[key])],
     [t("场地实际结算"), (key) => formatSettlementAmount(data.actual?.[key])],
     [t("差额（实际 − 应分）"), (key) => formatSettlementAmount(data.difference?.[key])],
@@ -221,90 +188,202 @@ function Detail({ data, metric }: { data: Comparison; metric: Metric }) {
   );
 }
 
-interface CellProps {
-  date: string;
-  venueId: string;
-  metric: Metric;
-  reloadTick: number;
-  value: string;
-}
-
-export default function JakartaShareCell({ date, venueId, metric, reloadTick, value }: CellProps) {
-  const [open, setOpen] = useState(false);
-  // 两个单元格共享当天的一次请求，日报刷新时一起重新取数。
+export function DayDrawer({ day, metric, onClose }: { day: Day; metric: Metric; onClose: () => void }) {
+  const { organization, beneficiary_venue_id: id, settlement_date: date } = day;
   const query = useQuery({
-    queryKey: ["jakarta-settlement-share", venueId, date, reloadTick],
+    queryKey: ["reconciliation-detail", getLoginAccountId(), organization, id, date],
     queryFn: async ({ signal }) => {
-      const response = await fetchGet(`/miningPool/reconciliation/CANG/${venueId}/${date}`, undefined, {
-        signal,
-      });
-      const data: Comparison = response.data;
+      const response = await fetchGet(sharePath(organization, id) + "/" + date, undefined, { signal });
+      const data: Day = response.data;
       if (
-        data?.organization !== "CANG" ||
-        String(data.beneficiary_venue_id) !== venueId ||
+        data?.organization !== organization ||
+        data.beneficiary_venue_id !== id ||
         data.settlement_date !== date
-      ) {
+      )
         throw new Error(t("对账结果与当前日报不一致"));
-      }
       return data;
     },
     staleTime: 0,
+    retry: 1,
   });
-  const data = query.isError ? undefined : query.data;
-  let label = t("对账加载中");
-  if (query.isError) label = t("对账未获取");
-  if (data) {
-    const actualShare = share(data, metric);
-    label = actualShare
-      ? t("实分 {{rate}}", { rate: actualShare })
-      : data.status === "incomplete"
-        ? t("账单待齐")
-        : t("实分 —");
-  }
   return (
-    <div className="flex flex-col items-start gap-0.5">
-      <span>{value}</span>
-      <div className="flex flex-wrap items-baseline gap-x-1.5">
+    <Drawer
+      open
+      title={metric === "profit_btc" ? t("产出分成详情") : t("算力分成详情")}
+      width="min(720px, 100vw)"
+      onClose={onClose}
+    >
+      {query.isError ? (
+        <Alert
+          type="warning"
+          showIcon
+          message={t("未能读取当日对账")}
+          action={
+            <Button size="small" loading={query.isFetching} onClick={() => void query.refetch()}>
+              {t("重试")}
+            </Button>
+          }
+        />
+      ) : query.data ? (
+        <Detail data={query.data} metric={metric} />
+      ) : (
+        <Spin />
+      )}
+    </Drawer>
+  );
+}
+
+function WeekDrawer({ week, metric, onClose }: { week: Week; metric: Metric; onClose: () => void }) {
+  const [selected, setSelected] = useState<Day>();
+  const profit = metric === "profit_btc";
+  const unit = profit ? "BTC" : "PH/s";
+  const value = (amount?: string) =>
+    amount == null
+      ? "—"
+      : profit
+        ? formatSettlementAmount(amount)
+        : formatSettlementAmount((Number(amount) / 1000).toFixed(5));
+  return (
+    <Drawer
+      open
+      width="min(750px, 100vw)"
+      onClose={onClose}
+      title={profit ? t("周产出分成详情") : t("周算力分成详情")}
+    >
+      <div className="mb-3 flex flex-wrap justify-between gap-2">
+        <strong>{week.days[0]?.venue_name}</strong>
+        <span>
+          {week.start_date} ~ {week.end_date}
+        </span>
+      </div>
+      <div className="mb-3 flex flex-wrap gap-x-5 gap-y-2 tabular-nums">
+        <span>
+          {profit ? t("区间产出") : t("日均算力")} {value(week.actual?.[metric])} {unit}
+        </span>
+        <span>
+          {t("应分结算")} {value(week.expected?.[metric])}
+        </span>
+        <span>
+          {t("差额（实际 − 应分）")} {value(week.difference?.[metric])}
+        </span>
+        <span>{t("实分 {{rate}}", { rate: share(week, metric) ?? "—" })}</span>
+        <span>{t("额定 {{rate}}", { rate: agreed(week) })}</span>
+      </div>
+      {week.incomplete_days > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          message={
+            week.share_bps === null
+              ? t("来源账户的分成配置与约定不符")
+              : t("{{count}} 天未齐", { count: week.incomplete_days })
+          }
+        />
+      )}
+      <div className="mt-3 overflow-x-auto">
+        <table
+          className="w-full whitespace-nowrap text-right text-sm tabular-nums"
+          aria-label={t("逐日分成核对")}
+        >
+          <thead className="bg-slate-50">
+            <tr>
+              <th className="p-2 text-left">{t("日期")}</th>
+              <th className="p-2">
+                {t("实际结算")} ({unit})
+              </th>
+              <th className="p-2">{t("应分结算")}</th>
+              <th className="p-2">{t("差额")}</th>
+              <th className="p-2">{t("实分比例")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...week.days].reverse().map((d) => (
+              <tr key={d.settlement_date} className="border-b border-slate-100">
+                <td className="p-2 text-left">
+                  <Button type="link" size="small" className="!p-0" onClick={() => setSelected(d)}>
+                    {d.settlement_date}
+                  </Button>
+                </td>
+                <td className="p-2">{value(d.actual?.[metric])}</td>
+                <td className="p-2">{value(d.expected?.[metric])}</td>
+                <td className={Number(d.difference?.[metric]) < 0 ? "p-2 text-red-600" : "p-2"}>
+                  {value(d.difference?.[metric])}
+                </td>
+                <td className="p-2">
+                  {d.status === "incomplete" ? incompleteLabel(d) : (share(d, metric) ?? "—")}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {selected && <DayDrawer day={selected} metric={metric} onClose={() => setSelected(undefined)} />}
+    </Drawer>
+  );
+}
+
+function incompleteLabel(data: Day | Week) {
+  if (data.share_bps === null) return t("比例配置异常");
+  if ("incomplete_days" in data) return t("{{count}} 天未齐", { count: data.incomplete_days });
+  const missing = data.configured_account_count - data.reported_account_count;
+  if (missing) return t("缺 {{count}} 户", { count: missing });
+  return data.issues.includes("actual_settlement_duplicated") ? t("账单待核实") : t("账单待齐");
+}
+
+export function ShareError({ retry }: { retry: () => void }) {
+  return (
+    <Alert
+      type="warning"
+      showIcon
+      message={t("对账未获取")}
+      action={
+        <Button size="small" onClick={retry}>
+          {t("重试")}
+        </Button>
+      }
+    />
+  );
+}
+
+interface CellProps {
+  data?: Day | Week;
+  metric: Metric;
+  children: React.ReactNode;
+}
+export default function ShareCell({ data, metric, children }: CellProps) {
+  const [open, setOpen] = useState(false);
+  if (!data) return <>{children}</>;
+  const incomplete = data.status === "incomplete";
+  const label = incomplete ? incompleteLabel(data) : t("实分 {{rate}}", { rate: share(data, metric) ?? "—" });
+  const title = metric === "profit_btc" ? t("产出分成详情") : t("算力分成详情");
+  return (
+    <div className="tabular-nums">
+      <div>{children}</div>
+      <div className="inline-flex flex-wrap items-baseline gap-x-1.5">
         <Button
           type="link"
           size="small"
-          className="!h-auto !p-0 !text-xs"
-          onClick={() => setOpen(true)}
-          aria-label={`${metric === "profit_btc" ? t("产出分成详情") : t("算力分成详情")} · ${label}`}
+          className={"!h-auto !p-0 !text-xs " + (incomplete ? "!text-amber-700" : "")}
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen(true);
+          }}
+          aria-label={title + " · " + label}
         >
           {label}
         </Button>
-        {data && (
+        {data.share_bps != null && (
           <small className="whitespace-nowrap text-slate-500">
-            {t("约定 {{rate}}", { rate: (data.share_bps / 100).toFixed(2) + "%" })}
+            {t("额定 {{rate}}", { rate: agreed(data) })}
           </small>
         )}
       </div>
-      {open && (
-        <Drawer
-          open
-          title={metric === "profit_btc" ? t("产出分成详情") : t("算力分成详情")}
-          width="min(720px, 100vw)"
-          onClose={() => setOpen(false)}
-        >
-          {query.isError ? (
-            <Alert
-              type="warning"
-              showIcon
-              message={t("未能读取当日对账")}
-              action={
-                <Button size="small" loading={query.isFetching} onClick={() => void query.refetch()}>
-                  {t("重试")}
-                </Button>
-              }
-            />
-          ) : data ? (
-            <Detail data={data} metric={metric} />
-          ) : (
-            <Spin />
-          )}
-        </Drawer>
-      )}
+      {open &&
+        ("days" in data ? (
+          <WeekDrawer week={data} metric={metric} onClose={() => setOpen(false)} />
+        ) : (
+          <DayDrawer day={data} metric={metric} onClose={() => setOpen(false)} />
+        ))}
     </div>
   );
 }

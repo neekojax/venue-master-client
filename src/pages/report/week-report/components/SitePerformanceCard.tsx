@@ -3,8 +3,10 @@ import { SearchOutlined } from "@ant-design/icons";
 import { CheckOutlined, CloseOutlined, FilterOutlined } from "@ant-design/icons";
 import { Button, Input, Switch, Table } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import ShareCell from "@/components/reconciliation/ShareCell";
+import type { VenueShares } from "@/components/reconciliation/useReconciliation";
 import type { DailyData, DataItem } from "./types";
-import { formatDivide1000 } from "@/utils/format";
+import { formatDivide1000, formatSettlementAmount } from "@/utils/format";
 
 import { t } from "@/locales";
 
@@ -13,6 +15,7 @@ import { t } from "@/locales";
 interface SitePerformanceCardProps {
   title?: string;
   columns: ColumnsType<DataItem>;
+  shares?: Map<string, VenueShares>;
   data: DataItem[];
   onSearch?: (value: string) => void;
   // onFilterAll?: () => void;
@@ -71,6 +74,7 @@ function renderOverclockMetric(
 const SitePerformanceCard: React.FC<SitePerformanceCardProps> = ({
   title = t("场地算力表现"),
   columns,
+  shares,
   data,
   onSearch,
   // onFilterAll,
@@ -134,6 +138,16 @@ const SitePerformanceCard: React.FC<SitePerformanceCardProps> = ({
     localStorage.setItem("weekReportSelectedColumns", JSON.stringify(selectedColumnKeys));
   }, [selectedColumnKeys]);
 
+  const hasOutput = allColumnKeys.includes("weekly_btc_output");
+  useEffect(() => {
+    // 旧版列偏好没有周产出，新列首次出现时默认勾选，此后尊重用户选择。
+    if (hasOutput && !localStorage.getItem("weekReportOutputColumnAdded")) {
+      setSelectedColumnKeys((keys) =>
+        keys.includes("weekly_btc_output") ? keys : [...keys, "weekly_btc_output"],
+      );
+      localStorage.setItem("weekReportOutputColumnAdded", "1");
+    }
+  }, [hasOutput]);
   const displayedColumns = useMemo(
     () => columns.filter((c: any) => c.key === "venue_name" || selectedColumnKeys.includes(String(c.key))),
     [columns, selectedColumnKeys],
@@ -267,7 +281,9 @@ const SitePerformanceCard: React.FC<SitePerformanceCardProps> = ({
                   className={`text-gray-600 flex items-center gap-2 select-none ${!sortedColumnLabel ? "pl-2" : ""}`}
                 >
                   <span className="text-sm" style={{ fontSize: "12px" }}>
-                    {t("已选{{length}}列", { length: selectedColumnKeys.length })}
+                    {t("已选{{length}}列", {
+                      length: selectedColumnKeys.filter((key) => allColumnKeys.includes(key)).length,
+                    })}
                   </span>
                 </div>
 
@@ -367,6 +383,7 @@ const SitePerformanceCard: React.FC<SitePerformanceCardProps> = ({
         className="custom-table w-full"
         expandable={{
           expandedRowRender: (record) => {
+            const site = shares?.get(String(record.venue_id));
             const dailyColumns: ColumnsType<DailyData> = [
               {
                 title: t("日期"),
@@ -404,8 +421,12 @@ const SitePerformanceCard: React.FC<SitePerformanceCardProps> = ({
                 dataIndex: "Power24h",
                 key: "Power24h",
                 align: "center",
-                width: 150,
-                render: (value: number) => formatDivide1000(value),
+                width: hasOutput ? 196 : 150,
+                render: (value: number, day) => (
+                  <ShareCell key={day.Date} data={site?.days.get(day.Date)} metric="hashrate_ths">
+                    {formatSettlementAmount(site ? (value / 1000).toFixed(5) : formatDivide1000(value))}
+                  </ShareCell>
+                ),
               },
               {
                 title: t("产出效率(BTC/EH)"),
@@ -573,10 +594,25 @@ const SitePerformanceCard: React.FC<SitePerformanceCardProps> = ({
                 sorter: (a, b) => a.Unshelved - b.Unshelved,
               },
             ];
+            if (hasOutput) {
+              dailyColumns.splice(dailyColumns.findIndex((c) => c.key === "Power24h") + 1, 0, {
+                title: t("产出(BTC)"),
+                key: "BtcOutput24h",
+                dataIndex: "BtcOutput24h",
+                width: 196,
+                align: "center",
+                render: (value: number | undefined, day) => (
+                  <ShareCell key={day.Date} data={site?.days.get(day.Date)} metric="profit_btc">
+                    {formatSettlementAmount(value?.toFixed(8))}
+                  </ShareCell>
+                ),
+              });
+            }
             // 同步主表列选择，对应隐藏/显示内层明细列
             const dailyToMainKeyMap: Record<string, string> = {
               TheoreticalPower: "average_thermal_power",
               Power24h: "average_power_24h",
+              BtcOutput24h: "weekly_btc_output",
               HashEffectiveRate: "average_hash_effective_rate",
               ForecastHashEfficiency: "forecast_hash_efficiency",
               Failure: "average_failure",
@@ -603,6 +639,7 @@ const SitePerformanceCard: React.FC<SitePerformanceCardProps> = ({
                 <Table
                   columns={filteredDailyColumns}
                   dataSource={record.daily_items}
+                  rowKey="Date"
                   pagination={false}
                   size="small"
                   className="custom-inner-table"

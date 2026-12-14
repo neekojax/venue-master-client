@@ -5,11 +5,14 @@ import { SyncOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Button, Segmented, Spin, Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import ShareCell from "@/components/reconciliation/ShareCell";
+import type { VenueShares } from "@/components/reconciliation/useReconciliation";
 import WeeklyBusinessReport from "./WeeklyBusinessReport";
 import type { WeeklyReportRow } from "./weeklyMock";
 import { useSelector, useSettingsStore } from "@/stores";
 import { getLoginAccountId } from "@/utils/account-preferences";
 import { getTimeDifference } from "@/utils/date";
+import { formatSettlementAmount } from "@/utils/format";
 
 import { t } from "@/locales";
 import { getLast10DaysDailyStat, getLast10Event } from "@/pages/venue/api.tsx";
@@ -62,6 +65,7 @@ interface AbnormalRecord {
   log_type: string;
 }
 interface BusinessReportProps {
+  shares?: VenueShares;
   venueName: string;
   weeklyRows?: WeeklyReportRow[];
   onWeeklyViewChange?: (visible: boolean) => void;
@@ -70,6 +74,7 @@ interface BusinessReportProps {
 
 const BusinessReport: React.FC<BusinessReportProps> = ({
   venueName,
+  shares,
   weeklyRows = [],
   onWeeklyViewChange,
   weeklyLoading = false,
@@ -201,8 +206,12 @@ const BusinessReport: React.FC<BusinessReportProps> = ({
       title: t("24小时产出(BTC)"),
       dataIndex: "btcOutput24h",
       key: "btcOutput24h",
-      width: 165,
-      render: (value) => value.toFixed(8),
+      width: shares ? 198 : 165,
+      render: (value, record) => (
+        <ShareCell data={shares?.days.get(record.date)} metric="profit_btc">
+          {formatSettlementAmount(value.toFixed(8))}
+        </ShareCell>
+      ),
     },
     {
       title: t("理论算力(P)"),
@@ -216,9 +225,13 @@ const BusinessReport: React.FC<BusinessReportProps> = ({
       title: t("24小时算力(P)"),
       dataIndex: "power24h",
       key: "power24h",
-      width: 145,
+      width: shares ? 198 : 145,
       align: "right",
-      render: (value) => <span className="font-semibold text-blue-600">{value.toFixed(2)}</span>,
+      render: (value, record) => (
+        <ShareCell data={shares?.days.get(record.date)} metric="hashrate_ths">
+          <span className="font-semibold text-blue-600">{formatSettlementAmount(value.toFixed(2))}</span>
+        </ShareCell>
+      ),
     },
     {
       title: t("24小时有效率"),

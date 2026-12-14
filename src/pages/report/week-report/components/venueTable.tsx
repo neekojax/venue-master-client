@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from "react";
 import ReactQuill from "react-quill";
 import DOMPurify from "dompurify";
+import ShareCell, { ShareError } from "@/components/reconciliation/ShareCell";
+import { useReconciliation } from "@/components/reconciliation/useReconciliation";
+import { formatSettlementAmount } from "@/utils/format";
 
 import "react-quill/dist/quill.snow.css";
 
@@ -287,6 +290,13 @@ const VenuePage: React.FC<VenueTableProps> = ({ data, startDate, endDate, onRequ
     }
   }, [editingRecord]);
 
+  const { sites, failed, retry } = useReconciliation({
+    start: startDate ?? "",
+    end: endDate ?? "",
+    weekly: true,
+  });
+  const showOutput = data.some((row) => sites?.has(String(row.venue_id)));
+  const weekOf = (record: DataItem) => sites?.get(String(record.venue_id))?.weeks.get(startDate ?? "");
   const columns: ColumnsType<DataItem> = [
     {
       title: t("场地名称"),
@@ -349,8 +359,12 @@ const VenuePage: React.FC<VenueTableProps> = ({ data, startDate, endDate, onRequ
       dataIndex: "average_power_24h",
       key: "average_power_24h",
       align: "center",
-      width: 150,
-      render: (value: number) => value?.toFixed(3),
+      width: showOutput ? 196 : 150,
+      render: (value: number, record) => (
+        <ShareCell key={startDate} metric="hashrate_ths" data={weekOf(record)}>
+          {formatSettlementAmount(value?.toFixed(weekOf(record) ? 5 : 3))}
+        </ShareCell>
+      ),
     },
     {
       title: t("产出效率(BTC/EH)"),
@@ -712,9 +726,29 @@ const VenuePage: React.FC<VenueTableProps> = ({ data, startDate, endDate, onRequ
     },
   ];
 
+  if (showOutput) {
+    columns.splice(columns.findIndex((c) => c.key === "average_power_24h") + 1, 0, {
+      title: t("产出(BTC)"),
+      key: "weekly_btc_output",
+      dataIndex: "weekly_btc_output",
+      align: "center",
+      width: 196,
+      render: (value: number | undefined, record) => (
+        <ShareCell key={startDate} metric="profit_btc" data={weekOf(record)}>
+          {formatSettlementAmount(value?.toFixed(8))}
+        </ShareCell>
+      ),
+    });
+  }
   return (
     <>
-      <SitePerformanceCard columns={columns} data={data} onSearch={(val) => console.log("搜索:", val)} />
+      {failed && <ShareError retry={retry} />}
+      <SitePerformanceCard
+        shares={sites}
+        columns={columns}
+        data={data}
+        onSearch={(val) => console.log("搜索:", val)}
+      />
       <Modal
         title={t("编辑周报事件")}
         open={isModalOpen}

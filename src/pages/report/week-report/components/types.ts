@@ -37,6 +37,7 @@ export interface DailyFailureRate {
 }
 
 export interface DailyData {
+  BtcOutput24h?: number;
   Date: string; // 日期
   VenueName: string; // 场馆名称
   IsOverclocked?: number;
@@ -71,6 +72,7 @@ export interface DailyData {
 }
 
 export interface DataItem {
+  weekly_btc_output?: number;
   venue_id: number; // 场馆 ID
   venue_name: string; // 场馆名称
   collection: number; // 是否收藏

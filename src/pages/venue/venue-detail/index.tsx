@@ -3,6 +3,10 @@ import { useNavigate, useParams } from "react-router-dom";
 import { CalendarOutlined, CloudOutlined, EnvironmentOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Segmented, Select, Skeleton, Spin, Tabs } from "antd";
+import dayjs from "dayjs";
+import { ShareError } from "@/components/reconciliation/ShareCell";
+import ShareTrend from "@/components/reconciliation/ShareTrend";
+import { useReconciliation } from "@/components/reconciliation/useReconciliation";
 import BasicDataChart from "./components/BasicDataChart";
 import BusinessReport from "./components/Business";
 import ChartFail from "./components/ChartFail";
@@ -50,7 +54,14 @@ const VenueDetail: React.FC = () => {
   const [curveMode, setCurveMode] = useState<"day" | "week">("day");
   const [weeklyRequested, setWeeklyRequested] = useState(false);
   const { data: venueListData } = useVenueList(poolType);
-  const formattedDate = new Date(Date.now() - 864e5).toISOString().split("T")[0];
+  const today = dayjs(new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(new Date()));
+  const formattedDate = today.subtract(1, "day").format("YYYY-MM-DD");
+  const reconciliation = useReconciliation({
+    venueId,
+    start: today.subtract(30, "day").format("YYYY-MM-DD"),
+    end: formattedDate,
+  });
+  const shares = reconciliation.sites?.get(venueId);
   const enabled = Boolean(poolType && venueId);
   const { data: basicInfo, isLoading: loading } = useQuery<VenueData>({
     queryKey: ["venue-detail-basic", accountId, poolType, venueId],
@@ -213,11 +224,26 @@ const VenueDetail: React.FC = () => {
             />
           </Spin>
         </section>
-        {localStorage.getItem("user_access_level") != "special" && <ChartFee />}
+        {localStorage.getItem("user_access_level") !== "special" &&
+          (reconciliation.loading ? (
+            <section className="custody-fee-card">
+              <Skeleton active />
+            </section>
+          ) : reconciliation.failed ? (
+            <section className="custody-fee-card">
+              <ShareError retry={reconciliation.retry} />
+            </section>
+          ) : shares ? (
+            <ShareTrend key={poolType + venueId} days={Array.from(shares.days.values())} />
+          ) : (
+            <ChartFee />
+          ))}
       </div>
 
       {/* 数据表格 */}
       <BusinessReport
+        key={poolType + venueId}
+        shares={shares}
         venueName={basicInfo?.venue_name || ""}
         weeklyRows={rows}
         onWeeklyViewChange={setWeeklyRequested}

@@ -8,17 +8,20 @@ import dayjs from "dayjs";
 import isSameOrAfter from "dayjs/plugin/isSameOrAfter";
 import isSameOrBefore from "dayjs/plugin/isSameOrBefore";
 import * as XLSX from "xlsx";
+import ShareCell, { ShareError } from "@/components/reconciliation/ShareCell";
+import { getDateRange, useReconciliation } from "@/components/reconciliation/useReconciliation";
 import { useSelector, useSettingsStore } from "@/stores";
-import { runAsPoll } from "@/helper/auditAction";
+import { formatSettlementAmount } from "@/utils/format";
 
+import "./index.css";
+
+import { runAsPoll } from "@/helper/auditAction";
 import { t as i18nT } from "@/locales";
 import {
   fetchAllDailyStatTask,
   fetchAllDailyStatTaskResult,
   submitAllDailyStatTask,
 } from "@/pages/report/api.tsx";
-
-import "./index.css";
 
 dayjs.extend(isSameOrAfter);
 dayjs.extend(isSameOrBefore);
@@ -268,15 +271,28 @@ const App: React.FC = () => {
     },
   ];
 
+  const { sites, failed, retry } = useReconciliation({
+    ...getDateRange(filteredData.map((r) => r.date)),
+    venueId,
+  });
+  const shares = sites?.get(venueId);
   const columns: ColumnsType<DataType> = [
     { title: i18nT("日期"), dataIndex: "date", key: "date", fixed: "left", width: 120 },
     {
       title: i18nT("24小时产出(BTC)"),
       dataIndex: "btcOutput24h",
       key: "btcOutput24h",
-      width: 165,
+      width: shares ? 198 : 165,
       align: "right",
-      render: (value: number) => value.toFixed(8),
+      render: (value: number, record) => (
+        <ShareCell
+          key={poolType + venueId + record.date}
+          data={shares?.days.get(record.date)}
+          metric="profit_btc"
+        >
+          {formatSettlementAmount(value.toFixed(8))}
+        </ShareCell>
+      ),
       sorter: (a, b) => a.btcOutput24h - b.btcOutput24h,
     },
     {
@@ -292,9 +308,17 @@ const App: React.FC = () => {
       title: i18nT("24小时算力(P)"),
       dataIndex: "power24h",
       key: "power24h",
-      width: 145,
+      width: shares ? 198 : 145,
       align: "right",
-      render: (value: number) => value.toFixed(2),
+      render: (value: number, record) => (
+        <ShareCell
+          key={poolType + venueId + record.date}
+          data={shares?.days.get(record.date)}
+          metric="hashrate_ths"
+        >
+          {formatSettlementAmount(value.toFixed(2))}
+        </ShareCell>
+      ),
       sorter: (a, b) => a.power24h - b.power24h,
     },
     {
@@ -871,6 +895,7 @@ const App: React.FC = () => {
             ) : null}
           </div>
         ) : null}
+        {failed && <ShareError retry={retry} />}
         <Table
           size="small"
           loading={loading}

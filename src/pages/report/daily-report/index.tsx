@@ -13,11 +13,12 @@ import { AlertTriangle, BarChart3, Database, ShieldCheck, TrendingUp, Warehouse 
 import * as XLSX from "xlsx";
 import antIcon from "@/assets/ant-icon.png";
 import emptyAntIcon from "@/assets/empty-ant.png";
+import ShareCell, { ShareError } from "@/components/reconciliation/ShareCell";
+import { useReconciliation } from "@/components/reconciliation/useReconciliation";
 // @ts-ignore
 import FormulaTooltip from "@/components/tooltip/FormulaTooltip";
 // @ts-ignore
 import FormulaYouxiaolvTooltip from "@/components/tooltip/FormulaYouxiaolvTooltip";
-import JakartaShareCell, { jakartaVenueId } from "./JakartaShareCell";
 import { useSelector, useSettingsStore } from "@/stores";
 import { formatSettlementAmount } from "@/utils/format";
 
@@ -33,7 +34,8 @@ interface DataType {
   key: string;
   siteId: string;
   siteName: string;
-  jakartaSettlementDate?: string;
+  settlementDate: string;
+  organization: string;
   btcOutput24h: number;
   isOverclocked: number;
   theoreticalPower: number;
@@ -241,9 +243,7 @@ const App: React.FC = () => {
   }, []);
 
   // 计算昨天的日期，格式为 'YYYY-MM-DD'
-  const yesterday = new Date();
-  yesterday.setDate(yesterday.getDate() - 1);
-  const formattedDate = yesterday.toISOString().split("T")[0]; // 格式化为 'YYYY-MM-DD'
+  const formattedDate = dayjs().tz(SHANGHAI_TIMEZONE).subtract(1, "day").format("YYYY-MM-DD"); // 格式化为 'YYYY-MM-DD'
 
   const [selectedDate, setSelectedDate] = useState<string | string[]>(formattedDate);
   const [reloadTick, setReloadTick] = useState(0);
@@ -287,18 +287,18 @@ const App: React.FC = () => {
   //   }
   // };
 
+  const shares = useReconciliation({ start: reportDate, end: reportDate, reloadTick });
   const settlementCell = (value: number, record: DataType, metric: "profit_btc" | "hashrate_ths") => {
     const formatted = formatSettlementAmount(value.toFixed(metric === "profit_btc" ? 8 : 6));
-    if (poolType !== "CANG" || record.jakartaSettlementDate !== reportDate) return formatted;
+    if (record.organization !== poolType || record.settlementDate !== reportDate) return formatted;
     return (
-      <JakartaShareCell
-        key={reportDate}
-        date={reportDate}
+      <ShareCell
+        key={poolType + reportDate}
         metric={metric}
-        venueId={record.key}
-        value={formatted}
-        reloadTick={reloadTick}
-      />
+        data={shares.sites?.get(String(record.key))?.days.get(reportDate)}
+      >
+        {formatted}
+      </ShareCell>
     );
   };
 
@@ -747,7 +747,8 @@ const App: React.FC = () => {
               key: key,
               siteId: venue.venue_code,
               siteName: venue.venue_name,
-              jakartaSettlementDate: poolType === "CANG" && key === jakartaVenueId ? dateToFetch : undefined,
+              settlementDate: dateToFetch,
+              organization: poolType,
               btcOutput24h: venue.btcOutput24h || 0,
               isOverclocked: Number(venue.isOverclocked ?? venue.is_overclocked ?? 0),
               theoreticalPower: venue.theoreticalPower || 0,
@@ -1309,6 +1310,7 @@ const App: React.FC = () => {
               </Button>
             </div>
           </div>
+          {shares.failed && <ShareError retry={shares.retry} />}
           <Table
             components={{ header: { cell: ResizableHeaderCell } }}
             columns={columnsToRender}
