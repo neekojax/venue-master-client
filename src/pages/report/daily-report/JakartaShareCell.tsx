@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Button, Drawer, Spin } from "antd";
+import { Alert, Button, Drawer, message, Spin } from "antd";
+import { ExternalLink } from "lucide-react";
+import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 import { formatSettlementAmount } from "@/utils/format";
 
 import { fetchGet } from "@/helper/fetchHelper";
@@ -11,6 +13,7 @@ type Metric = "profit_btc" | "hashrate_ths";
 type Amounts = Record<Metric, string>;
 
 interface AccountSettlement {
+  reconciliation_account_id?: string;
   account_name: string;
   settlement: Amounts | null;
 }
@@ -49,7 +52,35 @@ function share(data: Comparison, metric: Metric): string | null {
   return `${((actual / total) * 100).toFixed(2)}%`;
 }
 
-function AccountDetails({ accounts }: { accounts?: AccountSettlement[] }) {
+async function openObserver(venueId: number, accountId: string, accountName: string) {
+  // 在点击事件中先打开标签页，避免异步取回链接后被浏览器拦截。
+  const tab = window.open("about:blank", "_blank");
+  if (!tab) {
+    message.warning(t("请允许浏览器打开新标签页后重试"));
+    return;
+  }
+  tab.opener = null;
+  try {
+    const { data } = await fetchGet(`/miningPool/reconciliation/CANG/${venueId}/observer/${accountId}`);
+    const url = new URL(data.observer_url);
+    if (
+      url.protocol !== "https:" ||
+      !["antpool.com", "www.antpool.com", "v3.antpool.com", "v3.antcastle.com"].includes(url.hostname) ||
+      url.searchParams.get("observerUserId") !== accountName
+    ) {
+      throw new Error("Invalid observer link");
+    }
+    if (!tab.closed) tab.location.replace(url.href);
+  } catch {
+    tab.close();
+    message.error(t("无法打开该子账户的观察者页面"));
+  }
+}
+
+function AccountDetails({ data }: { data: Comparison }) {
+  const { organization, allows } = useOrganizationPermissions();
+  const canOpen = organization === data.organization && allows("mining-account:read");
+  const accounts = data.source_accounts;
   const title = t("子账户当日明细");
   return (
     <section>
@@ -78,10 +109,23 @@ function AccountDetails({ accounts }: { accounts?: AccountSettlement[] }) {
               </tr>
             </thead>
             <tbody>
-              {accounts.map(({ account_name, settlement }) => (
-                <tr key={account_name} className="border-b border-slate-100">
+              {accounts.map(({ reconciliation_account_id: id, account_name, settlement }) => (
+                <tr key={id ?? account_name} className="border-b border-slate-100">
                   <th scope="row" className="min-w-28 break-all p-2 text-left font-normal">
-                    {account_name}
+                    {canOpen && id ? (
+                      <Button
+                        type="link"
+                        size="small"
+                        className="!h-auto !gap-1 !whitespace-normal !p-0 !text-left"
+                        title={t("在新标签页打开 AntPool 观察者页面")}
+                        onClick={() => void openObserver(data.beneficiary_venue_id, id, account_name)}
+                      >
+                        {account_name}
+                        <ExternalLink size={13} aria-hidden="true" className="shrink-0" />
+                      </Button>
+                    ) : (
+                      account_name
+                    )}
                   </th>
                   <td className="whitespace-nowrap p-2 text-right">
                     {formatSettlementAmount(settlement?.hashrate_ths)}
@@ -172,7 +216,7 @@ function Detail({ data, metric }: { data: Comparison; metric: Metric }) {
       <p className="text-sm text-slate-600">
         {t("实际分成比例 = 场地实际结算 ÷ 来源账户结算合计。合计为零时显示 —。")}
       </p>
-      <AccountDetails accounts={data.source_accounts} />
+      <AccountDetails data={data} />
     </div>
   );
 }

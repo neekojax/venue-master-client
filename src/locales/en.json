@@ -1,4 +1,7 @@
 {
+  "在新标签页打开 AntPool 观察者页面": "Open the AntPool observer page in a new tab",
+  "请允许浏览器打开新标签页后重试": "Allow pop-ups in your browser and try again",
+  "无法打开该子账户的观察者页面": "Could not open the observer page for this sub-account",
   "子账户当日明细": "Daily sub-account settlements",
   "暂无已配置的对账账户": "No source accounts configured",
   "当前对账数据未包含逐户明细": "Individual account details are unavailable for this report.",
