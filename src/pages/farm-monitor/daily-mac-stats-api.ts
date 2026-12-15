@@ -27,6 +27,11 @@ export interface DailyGhostMachine {
   closed_at: string | null;
 }
 
+export function isGhostReasonMissing(record: DailyGhostMachine | null | undefined) {
+  const hasChange = (record?.added_count ?? 0) > 0 || (record?.offline_count ?? 0) > 0;
+  return hasChange && !record?.reason?.trim();
+}
+
 export interface AgentDailyMacStat {
   agent_name: string;
   site_name: string;

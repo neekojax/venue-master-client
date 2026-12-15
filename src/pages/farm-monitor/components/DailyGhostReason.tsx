@@ -8,6 +8,7 @@ import {
   GhostReasonUnavailable,
   ghostStatusLabels,
   ghostVerificationLabels,
+  isGhostReasonMissing,
 } from "../daily-mac-stats-api";
 import useAnomalyReasonPermissions from "../useAnomalyReasonPermissions";
 import { convertUTCToLocal } from "@/utils/date";
@@ -88,7 +89,7 @@ function RecordFields({
           disabled={disabled}
           onChange={(e) => onChange({ ...draft, [field]: e.target.value })}
         />
-      ) : field === "reason" && !current?.reason ? (
+      ) : field === "reason" && isGhostReasonMissing(current) ? (
         <span className="text-amber-700">{t("原因未填写")}</span>
       ) : (
         <div className="whitespace-pre-wrap break-words">{current?.[field] || "—"}</div>
@@ -287,9 +288,9 @@ export default function DailyGhostReason({
             {!supported && <div className="text-gray-500">{t("当前服务版本尚不支持填报幽灵机记录")}</div>}
             {current || editing ? (
               <RecordFields current={current} draft={editing} onChange={setDraft} disabled={save.isPending} />
-            ) : (
-              <span className="text-amber-700">{t("原因未填写")}</span>
-            )}
+            ) : supported ? (
+              <span className="text-gray-500">{t("未登记")}</span>
+            ) : null}
             {(current || closedAt) && (
               <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
                 {closedAt && (

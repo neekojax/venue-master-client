@@ -8,7 +8,12 @@ import dayjs from "dayjs";
 import DailyGhostReason from "./components/DailyGhostReason";
 import DailyMacChangesDrawer from "./components/DailyMacChangesDrawer";
 import DailyMachineRecordsDrawer from "./components/DailyMachineRecordsDrawer";
-import { type AgentDailyMacStat, fetchAgentDailyMacStats, ghostStatusLabels } from "./daily-mac-stats-api";
+import {
+  type AgentDailyMacStat,
+  fetchAgentDailyMacStats,
+  ghostStatusLabels,
+  isGhostReasonMissing,
+} from "./daily-mac-stats-api";
 import { useBoundSites } from "./hook";
 import type { BoundSiteItem } from "./types";
 import useAnomalyReasonPermissions from "./useAnomalyReasonPermissions";
@@ -203,33 +208,41 @@ export default function DailyMacStatsPage() {
             : record != null && canEdit
               ? { label: t("编辑幽灵机记录"), icon: <EditOutlined aria-hidden /> }
               : { label: t("查看幽灵机记录"), icon: <EyeOutlined aria-hidden /> };
-        const hasCounts = record?.added_count != null || record?.offline_count != null;
-        const missingReason = record !== undefined && !reason && (
-          <span className="inline-flex items-center gap-1.5 text-xs text-amber-700">
-            <span className="size-1.5 rounded-full bg-amber-500" aria-hidden />
-            {t("原因未填写")}
-          </span>
-        );
+        // 只有明确填报两项均为 0，才能确定当天无增减。
+        const noChange = record?.added_count === 0 && record.offline_count === 0;
+        const showStatus = record && !noChange && (reason || record.status !== "pending");
         return (
           <div className="flex flex-col items-start gap-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {record === undefined && <span className="text-gray-400">{t("暂不可用")}</span>}
-              {record?.added_count != null && (
+              {record === null && !loadingPermissions && !canCreate && (
+                <span className="text-gray-500">{t("未登记")}</span>
+              )}
+              {noChange && <span className="text-gray-500">{t("无增减")}</span>}
+              {record && !showStatus && record.added_count == null && record.offline_count == null && (
+                <span className="text-gray-500">{t("暂未填写")}</span>
+              )}
+              {!noChange && record?.added_count != null && (
                 <span>
                   {t("新增")} <strong>{formatCount(record.added_count)}</strong>
                 </span>
               )}
-              {record?.offline_count != null && (
+              {!noChange && record?.offline_count != null && (
                 <span>
                   {t("下线")} <strong>{formatCount(record.offline_count)}</strong>
                 </span>
               )}
-              {record && (
+              {showStatus && (
                 <span className={`rounded px-1.5 text-xs leading-5 ${ghostStatusColors[record.status]}`}>
                   {t(ghostStatusLabels[record.status])}
                 </span>
               )}
-              {!hasCounts && missingReason}
+              {isGhostReasonMissing(record) && (
+                <span className="inline-flex items-center gap-1.5 text-xs text-amber-700">
+                  <span className="size-1.5 rounded-full bg-amber-500" aria-hidden />
+                  {t("原因未填写")}
+                </span>
+              )}
               {!loadingPermissions && (
                 <Tooltip title={action.icon && action.label}>
                   <Button
@@ -246,8 +259,7 @@ export default function DailyMacStatsPage() {
                 </Tooltip>
               )}
             </div>
-            {hasCounts && missingReason}
-            {reason && (
+            {!noChange && reason && (
               <Tooltip title={<div className="whitespace-pre-wrap break-words">{reason}</div>}>
                 <div className="w-full truncate text-xs text-gray-500">{reason}</div>
               </Tooltip>
