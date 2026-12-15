@@ -1,144 +1,134 @@
-import { useEffect } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { LockOutlined, UserOutlined } from "@ant-design/icons";
 import { Button, Form, type FormProps, Input } from "antd";
-import CryptoJS from "crypto-js"; // 导入 crypto-js
-import Cookies from "js-cookie"; // 导入 js-cookie
+import CryptoJS from "crypto-js";
+import Cookies from "js-cookie";
+import { CircleAlert, CircleX, Eye, EyeOff } from "lucide-react";
 import { useLogin } from "../api";
+import type { LoginField } from "../type";
 import { getCookieDomain, ROUTE_PATHS } from "@/constants/common";
 
+import styles from "../login.module.css";
+
 import { t } from "@/locales";
-import { LoginField } from "@/pages/login/type.ts";
 
 export default function LoginForm() {
   const navigate = useNavigate();
-
-  // const [captcha, setCaptcha] = useState("");
-  // const [captchaId, setCaptchaId] = useState("");
-
   const { mutate: onLogin, isPending } = useLogin();
+  const [form] = Form.useForm<LoginField>();
+  const [validationMessage, setValidationMessage] = useState("");
 
-  useEffect(() => {
-    // 假设你有一个函数来获取验证码数据
-    // loadCaptcha();
-  }, []);
-
-  // const loadCaptcha = async () => {
-  //   try {
-  //     const data = await fetchCaptcha();
-  //     // @ts-ignore
-  //     if (data.success) {
-  //       setCaptcha(data.data.captcha); // 设置 captcha 状态
-  //       setCaptchaId(data.data.captchaId); // 设置 captcha Id
-  //     } else {
-  //       // 处理失败情况
-  //       // @ts-ignore
-  //       console.error("获取验证码失败:", data.message);
-  //     }
-  //   } catch (error) {
-  //     console.error("网络错误:", error);
-  //   }
-  // };
-  //
-  // const refreshCaptcha = () => {
-  //   loadCaptcha(); // 点击验证码图片时重新加载验证码
-  // };
+  const handleFieldsChange: FormProps<LoginField>["onFieldsChange"] = (_, fields) => {
+    if (fields.some((field) => field.validating)) return;
+    const errors = fields.flatMap((field) => field.errors ?? []);
+    setValidationMessage(errors.length > 1 ? t("请输入用户名和密码") : (errors[0] ?? ""));
+  };
 
   const onFinish: FormProps<LoginField>["onFinish"] = async (values) => {
     if (isPending) return;
-    // values.captchaId = captchaId;
+
     values.password = CryptoJS.MD5(values.password || "").toString();
 
     try {
-      // const data = await onLogin(values);
-      // localStorage.setItem("access_token", data.data.access_token);
-      // localStorage.setItem("" + "refresh_token", data.data.refresh_token);
-      //
-      // navigate(ROUTE_PATHS.landing);
-      // setTimeout(() => {
-      //   window.$notification?.success({
-      //     message: "登录成功",
-      //     description: "欢迎回来",
-      //   });
-      // }, 300);
-
-      const data = await onLogin(values); // 调用登录函数
+      const data = await onLogin(values);
       if (data && data.data) {
-        // 确认返回的数据有效
-        // console.log("data", data);
-        // console.log("values", values);
         sessionStorage.removeItem("email-verification-deferred");
         localStorage.setItem("user", values?.name || "");
-        localStorage.setItem("user_id", data.data.id); //保存用户id
+        localStorage.setItem("user_id", data.data.id);
         const domain = getCookieDomain();
         Cookies.set("access_token", data.data.access_token, { domain, path: "/" });
         Cookies.set("refresh_token", data.data.refresh_token, { domain, path: "/" });
-        // 权限相关
+
         localStorage.setItem("user_access_level", data.data.user_access_level);
         localStorage.setItem("user_access_type", data.data.user_access_type);
         localStorage.setItem("venue_id", data.data.venue_id);
         if (localStorage.getItem("venue_id") && localStorage.getItem("user_access_level") == "special") {
-          // localStorage.setItem("admin_venue_id", data.data.venue_id);
-          ///venue/detail/24
-          // console.log("跳转>>维修详情", ROUTE_PATHS.miningSiteDetail(data.data.venue_id))
-          location.href = ROUTE_PATHS.miningSiteDetail(data.data.venue_id); // 进行导航
+          location.href = ROUTE_PATHS.miningSiteDetail(data.data.venue_id);
         }
 
-        navigate(ROUTE_PATHS.landing); // 进行导航
+        navigate(ROUTE_PATHS.landing);
         window.$notification?.success({
+          className: styles.loginNotice,
           message: t("登录成功"),
           description: t("欢迎回来"),
         });
       } else {
-        // 处理未返回 token 的情况
         window.$notification?.error({
+          className: styles.loginNotice,
           message: t("登录失败，请重试"),
         });
       }
     } catch (err) {
       window.$notification?.error({
+        className: styles.loginNotice,
         // @ts-ignore
         message: err.toString(),
       });
     }
   };
 
-  const onFinishFailed: FormProps<LoginField>["onFinishFailed"] = (errorInfo) => {
-    console.log("Failed:", errorInfo);
-  };
-
   return (
     <Form
-      initialValues={{ username: "", password: "" }}
+      form={form}
+      className={styles.form}
+      initialValues={{ name: "", password: "" }}
       onFinish={onFinish}
-      onFinishFailed={onFinishFailed}
+      onFieldsChange={handleFieldsChange}
+      validateTrigger={validationMessage ? "onChange" : []}
+      scrollToFirstError={{ focus: true }}
       autoComplete="off"
+      aria-label={t("登录矿业运营管理系统")}
     >
-      <Form.Item name="name" rules={[{ required: true, message: t("请输入用户名") }]}>
-        <Input addonBefore={<UserOutlined />} placeholder={t("请输入用户名")} />
-      </Form.Item>
-
-      <Form.Item name="password" rules={[{ required: true, message: t("请输入密码") }]}>
-        <Input.Password addonBefore={<LockOutlined />} placeholder={t("请输入密码")} />
-      </Form.Item>
-
-      {/*<Form.Item name="captcha" rules={[{ required: true, message: "请输入验证码" }]}>*/}
-      {/*  <div style={{ display: "flex", alignItems: "center" }}>*/}
-      {/*    <Input addonBefore={<CodeOutlined />} placeholder="请输入验证码" style={{ flex: 1 }} />*/}
-      {/*    <img*/}
-      {/*      src={captcha}*/}
-      {/*      alt="验证码"*/}
-      {/*      style={{ marginLeft: "10px", height: "40px", cursor: "pointer" }}*/}
-      {/*      onClick={refreshCaptcha}*/}
-      {/*    />*/}
-      {/*  </div>*/}
-      {/*</Form.Item>*/}
-
-      <Form.Item>
-        <Button type="primary" htmlType="submit" block loading={isPending}>
-          {t("登录")}
-        </Button>
-      </Form.Item>
+      <div className={styles.hint} role="status" aria-atomic="true">
+        {validationMessage ? (
+          <span className={styles.error}>
+            <CircleAlert size={16} aria-hidden="true" />
+            {validationMessage}
+          </span>
+        ) : (
+          t("登录矿业运营管理系统")
+        )}
+      </div>
+      <div className={styles.fields}>
+        <Form.Item name="name" rules={[{ required: true, message: t("请输入用户名") }]}>
+          <Input
+            variant="borderless"
+            placeholder={t("用户名")}
+            aria-label={t("用户名")}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="next"
+            allowClear={{ clearIcon: <CircleX size={18} aria-label={t("清空用户名")} /> }}
+            onPressEnter={(event) => {
+              if (
+                event.nativeEvent.isComposing ||
+                !event.currentTarget.value ||
+                form.getFieldValue("password")
+              )
+                return;
+              event.preventDefault();
+              form.focusField("password");
+            }}
+          />
+        </Form.Item>
+        <Form.Item name="password" rules={[{ required: true, message: t("请输入密码") }]}>
+          <Input.Password
+            variant="borderless"
+            enterKeyHint="go"
+            placeholder={t("密码")}
+            aria-label={t("密码")}
+            iconRender={(visible) => (
+              <button type="button" aria-label={visible ? t("隐藏密码") : t("显示密码")}>
+                {visible ? <Eye size={20} /> : <EyeOff size={20} />}
+              </button>
+            )}
+          />
+        </Form.Item>
+      </div>
+      <Button type="primary" htmlType="submit" block loading={isPending} autoInsertSpace={false}>
+        {t("登录")}
+      </Button>
     </Form>
   );
 }
