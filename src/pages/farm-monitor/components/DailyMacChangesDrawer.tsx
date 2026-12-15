@@ -1,10 +1,9 @@
 import { ReloadOutlined } from "@ant-design/icons";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Alert, Button, Drawer, Empty, Table, Tabs, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { type DailyMacChangeDetail, fetchDailyMacChanges } from "../daily-mac-stats-api";
-import DailyGhostReason from "./DailyGhostReason";
 import { convertUTCToLocal } from "@/utils/date";
 
 import "../daily-mac-stats.css";
@@ -26,7 +25,6 @@ function timestamp(value: string) {
 }
 
 export default function DailyMacChangesDrawer({ venueType, siteCode, siteName, statDate, onClose }: Props) {
-  const cache = useQueryClient();
   const query = useQuery({
     queryKey: ["site-daily-mac-changes", venueType, siteCode, statDate],
     queryFn: ({ signal }) => fetchDailyMacChanges(venueType, siteCode, statDate, signal),
@@ -64,14 +62,7 @@ export default function DailyMacChangesDrawer({ venueType, siteCode, siteName, s
       classNames={{ body: "daily-mac-stats" }}
       onClose={onClose}
       extra={
-        <Button
-          icon={<ReloadOutlined />}
-          loading={query.isFetching}
-          onClick={() => {
-            void query.refetch();
-            void cache.invalidateQueries({ queryKey: ["daily-ghost-reason", siteCode, statDate, venueType] });
-          }}
-        >
+        <Button icon={<ReloadOutlined />} loading={query.isFetching} onClick={() => void query.refetch()}>
           {t("刷新")}
         </Button>
       }
@@ -91,7 +82,6 @@ export default function DailyMacChangesDrawer({ venueType, siteCode, siteName, s
           </p>
         </Tooltip>
       ) : null}
-      <DailyGhostReason venueType={venueType} siteCode={siteCode} statDate={statDate} />
       {query.isError ? (
         <Alert
           className="mb-4"

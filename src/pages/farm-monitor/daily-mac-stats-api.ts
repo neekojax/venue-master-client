@@ -1,6 +1,32 @@
 import axiosInstance from "@/helper/axiosInstance";
 import { t } from "@/locales";
 
+export const ghostStatusLabels = {
+  pending: "待确认",
+  confirming: "确认中",
+  closed: "已闭环",
+} as const;
+
+export const ghostVerificationLabels = {
+  unverified: "未核验",
+  verifying: "核验中",
+  verified: "核验通过",
+  failed: "核验未通过",
+  inconclusive: "无法核验",
+  not_required: "无需核验",
+} as const;
+
+export interface DailyGhostMachine {
+  added_count: number | null;
+  offline_count: number | null;
+  reason: string | null;
+  status: keyof typeof ghostStatusLabels;
+  verification_status: keyof typeof ghostVerificationLabels;
+  verification_note: string | null;
+  resolution: string | null;
+  closed_at: string | null;
+}
+
 export interface AgentDailyMacStat {
   agent_name: string;
   site_name: string;
@@ -10,6 +36,8 @@ export interface AgentDailyMacStat {
   previous_mac_count: number | null;
   added_mac_count: number | null;
   removed_mac_count: number | null;
+  // 同场地同日所有 Agent 共用。null 表示未登记，旧版列表没有此字段。
+  ghost_machine?: DailyGhostMachine | null;
   created_at: string;
   updated_at: string;
 }
@@ -181,12 +209,13 @@ export async function exportMachineDailyRecords(venueType: string, siteCode: str
   return response.data;
 }
 
-interface GhostReason {
-  reason: string;
+export interface GhostReason extends DailyGhostMachine {
   updatedByName: string;
   updatedAt: string;
   revision: string;
 }
+
+export type GhostReasonInput = Partial<Omit<DailyGhostMachine, "closed_at">> & { revision?: string };
 
 export class GhostReasonUnavailable extends Error {
   constructor() {
@@ -199,7 +228,7 @@ export async function dailyGhostReasonRequest(
   siteCode: string,
   statDate: string,
   method: "get" | "post" | "put" | "delete",
-  data?: { reason: string; revision?: string },
+  data?: GhostReasonInput,
   signal?: AbortSignal,
 ): Promise<GhostReason | null> {
   const result = await axiosInstance.request<

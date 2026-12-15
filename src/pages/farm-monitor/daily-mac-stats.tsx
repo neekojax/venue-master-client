@@ -1,13 +1,14 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeftOutlined, ReloadOutlined } from "@ant-design/icons";
-import { useQuery } from "@tanstack/react-query";
+import { ArrowLeftOutlined, DownOutlined, ReloadOutlined } from "@ant-design/icons";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Empty, Pagination, Select, Table, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
+import DailyGhostReason from "./components/DailyGhostReason";
 import DailyMacChangesDrawer from "./components/DailyMacChangesDrawer";
 import DailyMachineRecordsDrawer from "./components/DailyMachineRecordsDrawer";
-import { type AgentDailyMacStat, fetchAgentDailyMacStats } from "./daily-mac-stats-api";
+import { type AgentDailyMacStat, fetchAgentDailyMacStats, ghostStatusLabels } from "./daily-mac-stats-api";
 import { useBoundSites } from "./hook";
 import type { BoundSiteItem } from "./types";
 import type { FarmMonitorReturnState } from "./view-state";
@@ -29,8 +30,15 @@ function formatCount(value: number | null) {
   return value == null ? "—" : value.toLocaleString();
 }
 
+const ghostStatusColors = {
+  pending: "bg-amber-50 text-amber-800",
+  confirming: "bg-blue-50 text-blue-700",
+  closed: "bg-emerald-50 text-emerald-700",
+};
+
 export default function DailyMacStatsPage() {
   useAuthRedirect();
+  const cache = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -38,6 +46,14 @@ export default function DailyMacStatsPage() {
   const siteCode = searchParams.get("siteCode")?.trim() ?? "";
   const page = positiveInteger(searchParams.get("page"), 1);
   const pageSize = Math.min(500, positiveInteger(searchParams.get("pageSize"), 20));
+  const [reasonRowKey, setReasonRowKey] = useState<string | null>(null);
+  const rowKey = (row: AgentDailyMacStat) =>
+    JSON.stringify([poolType, siteCode, row.stat_date, row.agent_name]);
+
+  useEffect(() => {
+    setReasonRowKey(null);
+  }, [poolType, siteCode, page, pageSize]);
+
   const rawDate = searchParams.get("stat_date") ?? "";
   const statDate =
     /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && dayjs(rawDate).format("YYYY-MM-DD") === rawDate ? rawDate : "";
@@ -129,28 +145,28 @@ export default function DailyMacStatsPage() {
     {
       title: t("唯一 MAC 数"),
       dataIndex: "unique_mac_count",
-      width: 180,
+      width: 130,
       align: "right",
       render: formatCount,
     },
     {
       title: t("新增 MAC 数"),
       dataIndex: "added_mac_count",
-      width: 170,
+      width: 130,
       align: "right",
       render: formatCount,
     },
     {
       title: t("减少 MAC 数"),
       dataIndex: "removed_mac_count",
-      width: 170,
+      width: 130,
       align: "right",
       render: formatCount,
     },
     {
       title: t("净变化"),
       key: "netChange",
-      width: 150,
+      width: 100,
       align: "right",
       render: (_, row) => {
         if (row.added_mac_count == null || row.removed_mac_count == null) return "—";
@@ -161,7 +177,7 @@ export default function DailyMacStatsPage() {
     {
       title: t("对比日期"),
       dataIndex: "compare_date",
-      width: 180,
+      width: 130,
       render: (value: string, row) => (
         <div>
           <span>{value || "—"}</span>
@@ -172,18 +188,73 @@ export default function DailyMacStatsPage() {
       ),
     },
     {
+      title: t("幽灵机"),
+      key: "ghostMachine",
+      width: 290,
+      render: (_, row) => {
+        const record = row.ghost_machine;
+        if (record === undefined) {
+          return <span className="text-gray-400">{t("暂不可用")}</span>;
+        }
+        const reason = record?.reason?.trim();
+        return (
+          <div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>
+                {t("新增")} <strong>{formatCount(record?.added_count ?? null)}</strong>
+              </span>
+              <span>
+                {t("下线")} <strong>{formatCount(record?.offline_count ?? null)}</strong>
+              </span>
+              {record && (
+                <span className={`rounded px-1.5 text-xs leading-5 ${ghostStatusColors[record.status]}`}>
+                  {t(ghostStatusLabels[record.status])}
+                </span>
+              )}
+            </div>
+            {reason ? (
+              <Tooltip title={<div className="whitespace-pre-wrap break-words">{reason}</div>}>
+                <div className="mt-1 truncate text-xs text-gray-500">{reason}</div>
+              </Tooltip>
+            ) : (
+              <span className="mt-1 inline-flex items-center gap-1.5 text-xs text-amber-700">
+                <span className="size-1.5 rounded-full bg-amber-500" aria-hidden />
+                {t("原因未填写")}
+              </span>
+            )}
+          </div>
+        );
+      },
+    },
+    {
       title: t("操作"),
       key: "actions",
-      width: 100,
+      width: 210,
       align: "center",
       fixed: "right",
-      render: (_, row) => (
-        <Tooltip title={t("查看场地 MAC 增减详情")}>
-          <Button type="link" size="small" onClick={() => openChanges(row.stat_date)}>
-            {t("详情")}
-          </Button>
-        </Tooltip>
-      ),
+      render: (_, row) => {
+        const key = rowKey(row);
+        const expanded = reasonRowKey === key;
+        return (
+          <div className="inline-flex items-center gap-4">
+            <Button
+              type="link"
+              size="small"
+              className="!px-0"
+              aria-expanded={expanded}
+              onClick={() => setReasonRowKey(expanded ? null : key)}
+            >
+              {t("幽灵机原因")}
+              <DownOutlined aria-hidden rotate={expanded ? 180 : 0} className="text-[10px]" />
+            </Button>
+            <Tooltip title={t("查看场地 MAC 增减详情")}>
+              <Button type="link" size="small" className="!px-0" onClick={() => openChanges(row.stat_date)}>
+                {t("详情")}
+              </Button>
+            </Tooltip>
+          </div>
+        );
+      },
     },
   ];
 
@@ -255,7 +326,12 @@ export default function DailyMacStatsPage() {
                 disabled={!poolType}
                 onClick={() => {
                   void sitesQuery.refetch();
-                  if (selectedSite) void statsQuery.refetch();
+                  if (!selectedSite) return;
+                  void statsQuery.refetch();
+                  void cache.invalidateQueries({
+                    queryKey: ["daily-ghost-reason", siteCode],
+                    type: "active",
+                  });
                 }}
               />
             </Tooltip>
@@ -265,6 +341,7 @@ export default function DailyMacStatsPage() {
         <section>
           <div className="mb-3 text-xs text-gray-400">
             <span>{t("每个业务日每个 Agent 一行，点击业务日期查看当日机器记录。")}</span>
+            <span>{t("同一场地同一天的幽灵机记录由所有 Agent 共用。")}</span>
           </div>
           {sitesQuery.isError ? (
             <Alert
@@ -285,12 +362,26 @@ export default function DailyMacStatsPage() {
             />
           ) : null}
           <Table<AgentDailyMacStat>
-            rowKey={(row) => `${row.stat_date}_${row.agent_name}`}
+            rowKey={rowKey}
             columns={columns}
             dataSource={data?.list ?? []}
+            expandable={{
+              showExpandColumn: false,
+              expandedRowKeys: reasonRowKey ? [reasonRowKey] : [],
+              // 表格会保留已收起的行，仅挂载当前展开日期的原因和编辑状态。
+              expandedRowRender: (row, _, __, expanded) =>
+                expanded && selectedSite ? (
+                  <DailyGhostReason
+                    venueType={poolType}
+                    siteCode={siteCode}
+                    statDate={row.stat_date}
+                    supportsRecord={row.ghost_machine !== undefined}
+                  />
+                ) : null,
+            }}
             loading={statsQuery.isFetching || sitesQuery.isLoading}
             pagination={false}
-            scroll={{ x: 1130 }}
+            scroll={{ x: 1280 }}
             size="middle"
             locale={{
               emptyText: (
