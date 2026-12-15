@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CheckOutlined,
   DownloadOutlined,
@@ -153,6 +153,7 @@ function AnalysisWorkspace({ poolType }: { poolType: string }) {
   const [detailPage, setDetailPage] = useState(1);
   const [detailPageSize, setDetailPageSize] = useState(20);
   const [detailOrderBy, setDetailOrderBy] = useState<DetailOrderBy>("refreshTimeDesc");
+  const [minerOpen, setMinerOpen] = useState(false);
   const [detailFilterExpanded, setDetailFilterExpanded] = useState(false);
   const [detailFullscreen, setDetailFullscreen] = useState(false);
   const [detailSiteColumnWidth, setDetailSiteColumnWidth] = useState(() => {
@@ -195,34 +196,32 @@ function AnalysisWorkspace({ poolType }: { poolType: string }) {
     siteName: site?.siteName,
     orderBy: detailOrderBy,
   };
-  const detailQuery = useQuery({
-    queryKey: [...queryScope, "machines", detailParams, detailPage, detailPageSize],
-    enabled: !!poolType,
+  const machinesQuery = (params: AbnormalAnalysisDetailParams, page: number, pageSize: number) => ({
+    queryKey: [...queryScope, "machines", params, page, pageSize],
     queryFn: async () => {
-      const res = await fetchAbnormalAnalysisDetail(poolType, {
-        ...detailParams,
-        page: detailPage,
-        pageSize: detailPageSize,
-      });
+      const res = await fetchAbnormalAnalysisDetail(poolType, { ...params, page, pageSize });
       return (res?.data as AbnormalAnalysisDetailResponse | undefined) ?? null;
     },
   });
-  const minerQuery = useQuery({
-    queryKey: [...queryScope, "miner-options", site?.siteName ?? null],
+  const detailQuery = useQuery({
+    ...machinesQuery(detailParams, detailPage, detailPageSize),
     enabled: !!poolType,
-    queryFn: async () => {
-      const res = await fetchAbnormalAnalysisDetail(poolType, {
-        siteName: site?.siteName,
-        page: 1,
-        pageSize: 1,
-      });
-      const groups = safeMinerCodeGroups(res?.data?.minerCode);
-      const codes = groups
-        .filter((group) => !site || group.site === site.siteName)
-        .flatMap((group) => group.minerCode);
-      return Array.from(new Set(codes)).map((value) => ({ value, label: value }));
-    },
   });
+
+  // 未筛选时任一页都带有完整的场地矿工号。筛选后复用未筛选首页，打开下拉框时再刷新。
+  const hasFilters = Object.values(filters).some(Boolean);
+  const unfilteredQuery = useQuery({
+    ...machinesQuery({ siteName: site?.siteName, orderBy: "refreshTimeDesc" }, 1, 20),
+    enabled: !!poolType && hasFilters && minerOpen,
+  });
+  const minerQuery = hasFilters ? unfilteredQuery : detailQuery;
+  const minerGroups = minerQuery.data?.minerCode;
+  const minerOptions = useMemo(() => {
+    const codes = safeMinerCodeGroups(minerGroups)
+      .filter((group) => !site || group.site === site.siteName)
+      .flatMap((group) => group.minerCode);
+    return Array.from(new Set(codes)).map((value) => ({ value, label: value }));
+  }, [minerGroups, site]);
 
   const sites = sitesQuery.data ?? [];
   const detailList =
@@ -489,11 +488,12 @@ function AnalysisWorkspace({ poolType }: { poolType: string }) {
               allowClear
               aria-label={t("矿工号")}
               placeholder={t("选择矿工号")}
+              onOpenChange={setMinerOpen}
               loading={minerQuery.isFetching}
               value={draft.minerId}
               onChange={(minerId) => setDraft({ ...draft, minerId })}
               optionFilterProp="label"
-              options={minerQuery.data ?? []}
+              options={minerOptions}
             />
           </div>
           <div id="anomaly-advanced-filters" className="anomaly-filter-extra" hidden={!detailFilterExpanded}>
