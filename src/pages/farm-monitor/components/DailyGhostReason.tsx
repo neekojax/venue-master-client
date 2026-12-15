@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Input, message, Popconfirm, Select, Space, Typography } from "antd";
+import { Alert, Button, Input, message, Modal, Popconfirm, Select, Space, Typography } from "antd";
 import {
   dailyGhostReasonRequest,
   type GhostReason,
@@ -17,18 +17,15 @@ import { t } from "@/locales";
 interface Props {
   venueType: string;
   siteCode: string;
+  siteName: string;
   statDate: string;
   supportsRecord: boolean;
+  onClose: () => void;
 }
 
 const countFields = [
   ["added_count", "新增幽灵机台数"],
   ["offline_count", "下线幽灵机台数"],
-] as const;
-const textFields = [
-  ["reason", "原因说明"],
-  ["verification_note", "核验说明"],
-  ["resolution", "处理结论"],
 ] as const;
 
 function toDraft(record: GhostReason | null) {
@@ -60,7 +57,7 @@ function formatTime(value: string) {
 function closedTime(record: GhostReason | null, draft: Draft | null) {
   if (draft?.status === "closed" && !record?.closed_at) return t("保存时自动记录");
   if (draft && draft.status !== "closed" && record?.closed_at) return t("保存后清空");
-  return record?.closed_at ? formatTime(record.closed_at) : "—";
+  return record?.closed_at ? formatTime(record.closed_at) : null;
 }
 
 function RecordFields({
@@ -76,91 +73,97 @@ function RecordFields({
 }) {
   const id = useId();
   const labels = { status: ghostStatusLabels, verification_status: ghostVerificationLabels };
+  const renderText = (field: "reason" | "verification_note" | "resolution", label: string) => (
+    <div className={field === "reason" ? "min-w-0 sm:col-span-2" : "min-w-0"}>
+      <label className="mb-1.5 block text-sm font-medium" htmlFor={id + field}>
+        {label}
+      </label>
+      {draft ? (
+        <Input.TextArea
+          id={id + field}
+          value={draft[field]}
+          placeholder={field === "reason" ? t("新增和下线共用一份原因，可稍后补填") : t("选填")}
+          autoSize={{ minRows: field === "reason" ? 3 : 2, maxRows: 6 }}
+          maxLength={1000}
+          disabled={disabled}
+          onChange={(e) => onChange({ ...draft, [field]: e.target.value })}
+        />
+      ) : field === "reason" && !current?.reason ? (
+        <span className="text-amber-700">{t("原因未填写")}</span>
+      ) : (
+        <div className="whitespace-pre-wrap break-words">{current?.[field] || "—"}</div>
+      )}
+    </div>
+  );
   return (
-    <div className="grid grid-cols-1 gap-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {countFields.map(([field, label]) => (
-          <div key={field} className="min-w-0">
-            <label className="mb-1 block text-xs text-slate-500" htmlFor={id + field}>
-              {t(label)}
-            </label>
-            {draft ? (
-              <>
-                <Input
-                  id={id + field}
-                  inputMode="numeric"
-                  autoFocus={field === "added_count"}
-                  placeholder={t("请输入台数")}
-                  suffix={t("台")}
-                  value={draft[field]}
-                  disabled={disabled}
-                  status={!validCount(draft[field]) ? "error" : undefined}
-                  onChange={(e) => onChange({ ...draft, [field]: e.target.value.trim() })}
-                />
-                {!validCount(draft[field]) && (
-                  <Typography.Text type="danger" role="alert">
-                    {t("请输入 0 至 2147483647 之间的整数")}
-                  </Typography.Text>
-                )}
-              </>
-            ) : (
-              <strong>{current?.[field]?.toLocaleString() ?? "—"}</strong>
-            )}
-          </div>
-        ))}
-        {(["status", "verification_status"] as const).map((field) => {
-          const value = current?.[field];
-          const options = Object.entries(labels[field]).map(([value, label]) => ({ value, label: t(label) }));
-          return (
-            <div key={field} className="min-w-0">
-              <label className="mb-1 block text-xs text-slate-500" htmlFor={id + field}>
-                {field === "status" ? t("处理状态") : t("核验状态")}
-              </label>
-              {draft ? (
-                <Select
-                  id={id + field}
-                  className="w-full"
-                  value={draft[field]}
-                  options={options}
-                  disabled={disabled}
-                  onChange={(next) => onChange({ ...draft, [field]: next })}
-                />
-              ) : (
-                (options.find((option) => option.value === value)?.label ?? "—")
-              )}
-            </div>
-          );
-        })}
-      </div>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        {textFields.map(([field, label]) => (
-          <div key={field} className="min-w-0">
-            <label className="mb-1 block text-xs text-slate-500" htmlFor={id + field}>
-              {t(label)}
-            </label>
-            {draft ? (
-              <Input.TextArea
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      {countFields.map(([field, label]) => (
+        <div key={field} className="min-w-0">
+          <label className="mb-1.5 block text-sm font-medium" htmlFor={id + field}>
+            {t(label)}
+          </label>
+          {draft ? (
+            <>
+              <Input
                 id={id + field}
+                inputMode="numeric"
+                autoFocus={field === "added_count"}
+                placeholder={t("请输入台数")}
+                suffix={t("台")}
                 value={draft[field]}
-                placeholder={field === "reason" ? t("新增和下线共用一份原因，可稍后补填") : t("选填")}
-                autoSize={{ minRows: 2, maxRows: 6 }}
-                maxLength={1000}
                 disabled={disabled}
-                onChange={(e) => onChange({ ...draft, [field]: e.target.value })}
+                status={!validCount(draft[field]) ? "error" : undefined}
+                onChange={(e) => onChange({ ...draft, [field]: e.target.value.trim() })}
               />
-            ) : field === "reason" && !current?.reason ? (
-              <span className="text-amber-700">{t("原因未填写")}</span>
+              {!validCount(draft[field]) && (
+                <Typography.Text type="danger" role="alert">
+                  {t("请输入 0 至 2147483647 之间的整数")}
+                </Typography.Text>
+              )}
+            </>
+          ) : (
+            <strong>{current?.[field]?.toLocaleString() ?? "—"}</strong>
+          )}
+        </div>
+      ))}
+      {renderText("reason", t("原因说明"))}
+      {(["status", "verification_status"] as const).map((field) => {
+        const value = current?.[field];
+        const options = Object.entries(labels[field]).map(([value, label]) => ({ value, label: t(label) }));
+        return (
+          <div key={field} className="min-w-0">
+            <label className="mb-1.5 block text-sm font-medium" htmlFor={id + field}>
+              {field === "status" ? t("处理状态") : t("核验状态")}
+            </label>
+            {draft ? (
+              <Select
+                id={id + field}
+                className="w-full"
+                value={draft[field]}
+                options={options}
+                disabled={disabled}
+                onChange={(next) => onChange({ ...draft, [field]: next })}
+              />
             ) : (
-              <div className="whitespace-pre-wrap break-words">{current?.[field] || "—"}</div>
+              (options.find((option) => option.value === value)?.label ?? "—")
             )}
           </div>
-        ))}
-      </div>
+        );
+      })}
+      {renderText("verification_note", t("核验说明"))}
+      {renderText("resolution", t("处理结论"))}
     </div>
   );
 }
 
-export default function DailyGhostReason({ venueType, siteCode, statDate, supportsRecord }: Props) {
+export default function DailyGhostReason({
+  venueType,
+  siteCode,
+  siteName,
+  statDate,
+  supportsRecord,
+  onClose,
+}: Props) {
   const cache = useQueryClient();
   const key = ["daily-ghost-reason", siteCode, statDate, venueType];
   const query = useQuery({
@@ -168,15 +171,15 @@ export default function DailyGhostReason({ venueType, siteCode, statDate, suppor
     queryFn: ({ signal }) => dailyGhostReasonRequest(venueType, siteCode, statDate, "get", undefined, signal),
     retry: false,
   });
-  const { canCreate, canEdit } = useAnomalyReasonPermissions(venueType);
+  const { canCreate, canEdit, isPending: loadingPermissions } = useAnomalyReasonPermissions(venueType);
   const [draft, setDraft] = useState<Draft | null>(null);
   const save = useMutation({
     mutationFn: ({ method, data }: Change) =>
       dailyGhostReasonRequest(venueType, siteCode, statDate, method, data),
     onSuccess: (data) => {
       cache.setQueryData(key, data);
-      setDraft(null);
       message.success(data ? t("保存成功") : t("删除成功"));
+      onClose();
     },
     onError: (err: Error) => message.error(err.message),
     onSettled: () =>
@@ -189,116 +192,122 @@ export default function DailyGhostReason({ venueType, siteCode, statDate, suppor
         }),
       ]),
   });
-  if (query.error instanceof GhostReasonUnavailable) {
-    return <Typography.Text type="secondary">{query.error.message}</Typography.Text>;
-  }
-  if (query.isError) {
-    return (
-      <Space>
-        <Typography.Text type="danger">{query.error.message}</Typography.Text>
-        <Button type="link" size="small" onClick={() => void query.refetch()}>
-          {t("重试")}
-        </Button>
-      </Space>
-    );
-  }
-  if (query.isPending) return <Typography.Text type="secondary">{t("加载中")}</Typography.Text>;
 
   // 列表和详情服务可能分批升级，缺少新字段时只允许查看。
-  const current = query.data;
+  const current = query.data ?? null;
   const supported = supportsRecord && (!current || current.status !== undefined);
-  const canWrite = supported && (current ? canEdit : canCreate);
-  const editing = canWrite ? draft : null;
-  const stale = editing && editing.revision !== current?.revision;
+  const canWrite = query.isSuccess && supported && (current ? canEdit : canCreate);
+  // 首次改动后保留草稿及其版本，后台刷新不能覆盖输入或替换编辑依据。
+  const editing = canWrite ? (draft ?? toDraft(current)) : null;
+  const closedAt = closedTime(current, editing);
+  const stale = !!editing && editing.revision !== current?.revision;
+  const busy = save.isPending || query.isFetching;
+  const invalid = editing && countFields.some(([field]) => !validCount(editing[field]));
+  const submit = () => {
+    if (!editing || busy || stale || invalid) return;
+    save.mutate({
+      method: editing.revision ? "put" : "post",
+      data: {
+        ...editing,
+        added_count: editing.added_count === "" ? null : Number(editing.added_count),
+        offline_count: editing.offline_count === "" ? null : Number(editing.offline_count),
+        reason: editing.reason.trim() || null,
+        verification_note: editing.verification_note.trim() || null,
+        resolution: editing.resolution.trim() || null,
+      },
+    });
+  };
+
   return (
-    <section aria-label={t("幽灵机原因")} className="space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-baseline gap-3">
-          <strong>{t("幽灵机原因")}</strong>
-          <span className="text-xs text-slate-500">
-            {statDate} · {t("全部 Agent")}
-          </span>
-          {!current && !editing && <span className="text-amber-700">{t("原因未填写")}</span>}
-        </div>
-        {!editing && canWrite && (
-          <Space size={8}>
-            <Button
-              size="small"
-              type="link"
-              disabled={save.isPending}
-              onClick={() => setDraft(toDraft(current))}
+    <Modal
+      open
+      centered
+      width={640}
+      title={editing ? (current ? t("编辑幽灵机记录") : t("填写幽灵机记录")) : t("幽灵机原因")}
+      styles={{ body: { maxHeight: "calc(100dvh - 160px)", overflowY: "auto" } }}
+      maskClosable={!draft && !save.isPending}
+      closable={!save.isPending}
+      keyboard={!save.isPending}
+      onCancel={onClose}
+      footer={
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+          {editing && current && (
+            <Popconfirm
+              title={t("删除当天的幽灵机记录？")}
+              description={t("此操作会同时清除该场地当天所有 Agent 共用的记录。")}
+              okText={t("删除")}
+              okButtonProps={{ danger: true }}
+              cancelText={t("取消")}
+              onConfirm={() =>
+                save
+                  .mutateAsync({ method: "delete", data: { revision: current.revision } })
+                  .catch(() => undefined)
+              }
             >
-              {current ? t("编辑记录") : t("填写记录")}
+              <Button danger type="text" disabled={busy || stale}>
+                {t("删除记录")}
+              </Button>
+            </Popconfirm>
+          )}
+          <Button className="ml-auto" disabled={save.isPending} onClick={onClose}>
+            {editing ? t("取消") : t("关闭")}
+          </Button>
+          {editing && (
+            <Button
+              type="primary"
+              loading={save.isPending && save.variables.method !== "delete"}
+              disabled={busy || stale || !!invalid}
+              onClick={submit}
+            >
+              {t("保存")}
             </Button>
-            {current && (
-              <Popconfirm
-                title={t("删除当天的幽灵机记录？")}
-                description={t("此操作会同时清除该场地当天所有 Agent 共用的记录。")}
-                okText={t("删除")}
-                okButtonProps={{ danger: true }}
-                cancelText={t("取消")}
-                onConfirm={() =>
-                  save
-                    .mutateAsync({ method: "delete", data: { revision: current.revision } })
-                    .catch(() => undefined)
-                }
-              >
-                <Button size="small" danger type="link" loading={save.isPending}>
-                  {t("删除记录")}
-                </Button>
-              </Popconfirm>
-            )}
+          )}
+        </div>
+      }
+    >
+      <div className="space-y-4 px-1 pb-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500">
+          <span className="break-all">{siteName || siteCode}</span>
+          <span>{statDate}</span>
+          <span>{t("全部 Agent")}</span>
+        </div>
+        {query.error instanceof GhostReasonUnavailable ? (
+          <Typography.Text type="secondary">{query.error.message}</Typography.Text>
+        ) : query.isError ? (
+          <Space>
+            <Typography.Text type="danger">{query.error.message}</Typography.Text>
+            <Button type="link" size="small" onClick={() => void query.refetch()}>
+              {t("重试")}
+            </Button>
           </Space>
-        )}
-      </header>
-      {!supported && <div className="text-gray-500">{t("当前服务版本尚不支持填报幽灵机记录")}</div>}
-      {(current || editing) && (
-        <>
-          <RecordFields current={current} draft={editing} onChange={setDraft} disabled={save.isPending} />
-          <footer className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
-              <span>
-                {t("闭环时间")} {closedTime(current, editing)}
-              </span>
-              {current && (
-                <span>
-                  {current.updatedByName} · {formatTime(current.updatedAt)}
-                </span>
-              )}
-            </div>
-            {editing && (
-              <Space wrap>
-                {stale && (
-                  <Typography.Text type="warning">{t("记录已变更，请取消后重新编辑")}</Typography.Text>
-                )}
-                <Button disabled={save.isPending} onClick={() => setDraft(null)}>
-                  {t("取消")}
-                </Button>
-                <Button
-                  type="primary"
-                  loading={save.isPending}
-                  disabled={!!stale || countFields.some(([field]) => !validCount(editing[field]))}
-                  onClick={() =>
-                    save.mutate({
-                      method: editing.revision ? "put" : "post",
-                      data: {
-                        ...editing,
-                        added_count: editing.added_count === "" ? null : Number(editing.added_count),
-                        offline_count: editing.offline_count === "" ? null : Number(editing.offline_count),
-                        reason: editing.reason.trim() || null,
-                        verification_note: editing.verification_note.trim() || null,
-                        resolution: editing.resolution.trim() || null,
-                      },
-                    })
-                  }
-                >
-                  {t("保存")}
-                </Button>
-              </Space>
+        ) : query.isPending || loadingPermissions ? (
+          <Typography.Text type="secondary">{t("加载中")}</Typography.Text>
+        ) : (
+          <>
+            {!supported && <div className="text-gray-500">{t("当前服务版本尚不支持填报幽灵机记录")}</div>}
+            {current || editing ? (
+              <RecordFields current={current} draft={editing} onChange={setDraft} disabled={save.isPending} />
+            ) : (
+              <span className="text-amber-700">{t("原因未填写")}</span>
             )}
-          </footer>
-        </>
-      )}
-    </section>
+            {(current || closedAt) && (
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
+                {closedAt && (
+                  <span>
+                    {t("闭环时间")} {closedAt}
+                  </span>
+                )}
+                {current && (
+                  <span>
+                    {current.updatedByName} · {formatTime(current.updatedAt)}
+                  </span>
+                )}
+              </div>
+            )}
+            {stale && <Alert type="warning" showIcon message={t("记录已变更，请取消后重新编辑")} />}
+          </>
+        )}
+      </div>
+    </Modal>
   );
 }

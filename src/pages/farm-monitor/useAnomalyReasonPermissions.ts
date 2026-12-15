@@ -18,6 +18,7 @@ export default function useAnomalyReasonPermissions(venueType: string) {
     },
   });
   return {
+    isPending: query.isPending,
     canCreate: query.isSuccess && query.data.canCreate,
     canEdit: query.isSuccess && query.data.canEdit,
   };

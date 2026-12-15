@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeftOutlined, DownOutlined, ReloadOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, EditOutlined, EyeOutlined, ReloadOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Empty, Pagination, Select, Table, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -11,6 +11,7 @@ import DailyMachineRecordsDrawer from "./components/DailyMachineRecordsDrawer";
 import { type AgentDailyMacStat, fetchAgentDailyMacStats, ghostStatusLabels } from "./daily-mac-stats-api";
 import { useBoundSites } from "./hook";
 import type { BoundSiteItem } from "./types";
+import useAnomalyReasonPermissions from "./useAnomalyReasonPermissions";
 import type { FarmMonitorReturnState } from "./view-state";
 import { ROUTE_PATHS } from "@/constants/common";
 import useAuthRedirect from "@/hooks/useAuthRedirect";
@@ -43,6 +44,7 @@ export default function DailyMacStatsPage() {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
+  const { canCreate, canEdit, isPending: loadingPermissions } = useAnomalyReasonPermissions(poolType);
   const siteCode = searchParams.get("siteCode")?.trim() ?? "";
   const page = positiveInteger(searchParams.get("page"), 1);
   const pageSize = Math.min(500, positiveInteger(searchParams.get("pageSize"), 20));
@@ -108,6 +110,7 @@ export default function DailyMacStatsPage() {
     enabled: Boolean(poolType && selectedSite),
   });
   const data = statsQuery.data;
+  const reasonRow = reasonRowKey ? data?.list.find((row) => rowKey(row) === reasonRowKey) : undefined;
 
   const updateSearchParams = (updates: Record<string, string | null>) => {
     const next = new URLSearchParams(searchParams);
@@ -190,37 +193,64 @@ export default function DailyMacStatsPage() {
     {
       title: t("幽灵机"),
       key: "ghostMachine",
-      width: 290,
+      width: 370,
       render: (_, row) => {
         const record = row.ghost_machine;
-        if (record === undefined) {
-          return <span className="text-gray-400">{t("暂不可用")}</span>;
-        }
         const reason = record?.reason?.trim();
+        const action =
+          record === null && canCreate
+            ? { label: t("填写记录"), icon: undefined }
+            : record != null && canEdit
+              ? { label: t("编辑幽灵机记录"), icon: <EditOutlined aria-hidden /> }
+              : { label: t("查看幽灵机记录"), icon: <EyeOutlined aria-hidden /> };
+        const hasCounts = record?.added_count != null || record?.offline_count != null;
+        const missingReason = record !== undefined && !reason && (
+          <span className="inline-flex items-center gap-1.5 text-xs text-amber-700">
+            <span className="size-1.5 rounded-full bg-amber-500" aria-hidden />
+            {t("原因未填写")}
+          </span>
+        );
         return (
-          <div>
+          <div className="flex flex-col items-start gap-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span>
-                {t("新增")} <strong>{formatCount(record?.added_count ?? null)}</strong>
-              </span>
-              <span>
-                {t("下线")} <strong>{formatCount(record?.offline_count ?? null)}</strong>
-              </span>
+              {record === undefined && <span className="text-gray-400">{t("暂不可用")}</span>}
+              {record?.added_count != null && (
+                <span>
+                  {t("新增")} <strong>{formatCount(record.added_count)}</strong>
+                </span>
+              )}
+              {record?.offline_count != null && (
+                <span>
+                  {t("下线")} <strong>{formatCount(record.offline_count)}</strong>
+                </span>
+              )}
               {record && (
                 <span className={`rounded px-1.5 text-xs leading-5 ${ghostStatusColors[record.status]}`}>
                   {t(ghostStatusLabels[record.status])}
                 </span>
               )}
+              {!hasCounts && missingReason}
+              {!loadingPermissions && (
+                <Tooltip title={action.icon && action.label}>
+                  <Button
+                    type="link"
+                    size="small"
+                    icon={action.icon}
+                    className={action.icon ? "!text-sm" : "!px-0"}
+                    aria-label={action.label}
+                    aria-haspopup="dialog"
+                    onClick={() => setReasonRowKey(rowKey(row))}
+                  >
+                    {!action.icon && action.label}
+                  </Button>
+                </Tooltip>
+              )}
             </div>
-            {reason ? (
+            {hasCounts && missingReason}
+            {reason && (
               <Tooltip title={<div className="whitespace-pre-wrap break-words">{reason}</div>}>
-                <div className="mt-1 truncate text-xs text-gray-500">{reason}</div>
+                <div className="w-full truncate text-xs text-gray-500">{reason}</div>
               </Tooltip>
-            ) : (
-              <span className="mt-1 inline-flex items-center gap-1.5 text-xs text-amber-700">
-                <span className="size-1.5 rounded-full bg-amber-500" aria-hidden />
-                {t("原因未填写")}
-              </span>
             )}
           </div>
         );
@@ -229,32 +259,16 @@ export default function DailyMacStatsPage() {
     {
       title: t("操作"),
       key: "actions",
-      width: 210,
+      width: 100,
       align: "center",
       fixed: "right",
-      render: (_, row) => {
-        const key = rowKey(row);
-        const expanded = reasonRowKey === key;
-        return (
-          <div className="inline-flex items-center gap-4">
-            <Button
-              type="link"
-              size="small"
-              className="!px-0"
-              aria-expanded={expanded}
-              onClick={() => setReasonRowKey(expanded ? null : key)}
-            >
-              {t("幽灵机原因")}
-              <DownOutlined aria-hidden rotate={expanded ? 180 : 0} className="text-[10px]" />
-            </Button>
-            <Tooltip title={t("查看场地 MAC 增减详情")}>
-              <Button type="link" size="small" className="!px-0" onClick={() => openChanges(row.stat_date)}>
-                {t("详情")}
-              </Button>
-            </Tooltip>
-          </div>
-        );
-      },
+      render: (_, row) => (
+        <Tooltip title={t("查看场地 MAC 增减详情")}>
+          <Button type="link" size="small" className="!px-0" onClick={() => openChanges(row.stat_date)}>
+            {t("详情")}
+          </Button>
+        </Tooltip>
+      ),
     },
   ];
 
@@ -365,23 +379,9 @@ export default function DailyMacStatsPage() {
             rowKey={rowKey}
             columns={columns}
             dataSource={data?.list ?? []}
-            expandable={{
-              showExpandColumn: false,
-              expandedRowKeys: reasonRowKey ? [reasonRowKey] : [],
-              // 表格会保留已收起的行，仅挂载当前展开日期的原因和编辑状态。
-              expandedRowRender: (row, _, __, expanded) =>
-                expanded && selectedSite ? (
-                  <DailyGhostReason
-                    venueType={poolType}
-                    siteCode={siteCode}
-                    statDate={row.stat_date}
-                    supportsRecord={row.ghost_machine !== undefined}
-                  />
-                ) : null,
-            }}
             loading={statsQuery.isFetching || sitesQuery.isLoading}
             pagination={false}
-            scroll={{ x: 1280 }}
+            scroll={{ x: 1250 }}
             size="middle"
             locale={{
               emptyText: (
@@ -415,6 +415,16 @@ export default function DailyMacStatsPage() {
           ) : null}
         </section>
       </div>
+      {selectedSite && reasonRow && (
+        <DailyGhostReason
+          venueType={poolType}
+          siteCode={siteCode}
+          siteName={selectedSite.site_name}
+          statDate={reasonRow.stat_date}
+          supportsRecord={reasonRow.ghost_machine !== undefined}
+          onClose={() => setReasonRowKey(null)}
+        />
+      )}
       {selectedSite && statDate && !showChanges ? (
         <DailyMachineRecordsDrawer
           key={`${poolType}_${siteCode}_${statDate}`}
