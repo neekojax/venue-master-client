@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeftOutlined, EditOutlined, EyeOutlined, ReloadOutlined } from "@ant-design/icons";
+import {
+  ArrowLeftOutlined,
+  CheckCircleFilled,
+  ClockCircleOutlined,
+  EditOutlined,
+  ExclamationCircleOutlined,
+  EyeOutlined,
+  ReloadOutlined,
+} from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Empty, Pagination, Select, Table, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -36,10 +44,12 @@ function formatCount(value: number | null) {
   return value == null ? "—" : value.toLocaleString();
 }
 
+const ghostBadgeClass =
+  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-px text-xs font-medium leading-5";
 const ghostStatusColors = {
   pending: "bg-amber-50 text-amber-800",
   confirming: "bg-blue-50 text-blue-700",
-  closed: "bg-emerald-50 text-emerald-700",
+  closed: "bg-violet-50 text-violet-700",
 };
 
 export default function DailyMacStatsPage() {
@@ -215,12 +225,20 @@ export default function DailyMacStatsPage() {
           <div className="flex flex-col items-start gap-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {record === undefined && <span className="text-gray-400">{t("暂不可用")}</span>}
-              {record === null && !loadingPermissions && !canCreate && (
-                <span className="text-gray-500">{t("未登记")}</span>
+              {record === null && (
+                <span className={`${ghostBadgeClass} bg-slate-100 text-slate-600`}>
+                  <ClockCircleOutlined aria-hidden />
+                  {t("未登记")}
+                </span>
               )}
-              {noChange && <span className="text-gray-500">{t("无增减")}</span>}
+              {noChange && (
+                <span className={`${ghostBadgeClass} bg-emerald-50 text-emerald-700`}>
+                  <CheckCircleFilled aria-hidden />
+                  {t("无增减")}
+                </span>
+              )}
               {record && !showStatus && record.added_count == null && record.offline_count == null && (
-                <span className="text-gray-500">{t("暂未填写")}</span>
+                <span className={`${ghostBadgeClass} bg-amber-50 text-amber-800`}>{t("暂未填写")}</span>
               )}
               {!noChange && record?.added_count != null && (
                 <span>
@@ -233,13 +251,13 @@ export default function DailyMacStatsPage() {
                 </span>
               )}
               {showStatus && (
-                <span className={`rounded px-1.5 text-xs leading-5 ${ghostStatusColors[record.status]}`}>
+                <span className={`${ghostBadgeClass} ${ghostStatusColors[record.status]}`}>
                   {t(ghostStatusLabels[record.status])}
                 </span>
               )}
               {isGhostReasonMissing(record) && (
-                <span className="inline-flex items-center gap-1.5 text-xs text-amber-700">
-                  <span className="size-1.5 rounded-full bg-amber-500" aria-hidden />
+                <span className={`${ghostBadgeClass} bg-orange-50 text-orange-800`}>
+                  <ExclamationCircleOutlined aria-hidden />
                   {t("原因未填写")}
                 </span>
               )}
