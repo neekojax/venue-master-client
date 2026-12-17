@@ -112,13 +112,12 @@ const App: React.FC = () => {
       key: "region",
       fixed: "left",
       width: 120,
-      // filterMultiple: true,
-      filters: [
-        { text: i18nT("北美"), value: i18nT("北美") },
-        { text: i18nT("埃塞俄比亚"), value: i18nT("埃塞俄比亚") },
-        { text: i18nT("巴拉圭"), value: i18nT("巴拉圭") },
-        { text: i18nT("阿曼"), value: i18nT("阿曼") },
-      ],
+      filters: ["北美", "埃塞俄比亚", "巴拉圭", "阿曼", ...(poolType === "CANG" ? ["印尼"] : [])].map(
+        (region) => ({
+          text: i18nT(region),
+          value: region,
+        }),
+      ),
       onFilter: (value, record) => record.region === value,
     },
     {
