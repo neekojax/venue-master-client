@@ -69,9 +69,8 @@
 
 .header {
   width: 100%;
-  max-width: 1400px;
   margin: auto;
-  padding: 0 clamp(20px, 5.5vw, 92px);
+  padding: 0 clamp(20px, 4vw, 72px);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -412,6 +411,13 @@
 :global(.dark) .terrain svg:last-child {
   color: #48e2ca;
   --ridge: #259aab;
+}
+
+@media (min-width: 681px) and (min-height: 701px) {
+  .main {
+    position: relative;
+    bottom: min(40px, (100dvh - 700px) * 0.15);
+  }
 }
 
 @media (max-width: 680px) {
