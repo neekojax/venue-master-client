@@ -97,6 +97,7 @@ function headerTitle(text: string) {
 }
 
 const StoragePrefix = "mining-setting";
+const ACTIVE_STATUS = 1;
 const LEASE_STATUS_PARTIAL = "部分租赁" as const;
 const LEASE_STATUS_FULL = "全部租赁" as const;
 const LEASE_STATUS_PARTIAL_POWER = "部分租赁算力" as const;
@@ -138,8 +139,13 @@ const copyText = async (text: string) => {
   }
 };
 
+const hidesOperationalStatus = (leaseStatus?: AccountLeaseStatus) =>
+  leaseStatus === LEASE_STATUS_PENDING_REMOVAL ||
+  leaseStatus === LEASE_STATUS_PARTIAL ||
+  leaseStatus === LEASE_STATUS_FULL;
+
 const getOperationalStatusMeta = (status?: number) => {
-  if (status === 1) {
+  if (status === ACTIVE_STATUS) {
     return { text: t("活跃"), color: "green" };
   }
   if (status === 0) {
@@ -290,7 +296,7 @@ export default function MiningSettingPage() {
   const deleteMutation = useMiningPoolDelete();
 
   const [searchTerm, setSearchTerm] = useState(""); // 新增搜索状态;
-  const [statusFilter, setStatusFilter] = useState<StatusFilterValue>(null); // 状态筛选
+  const [statusFilter, setStatusFilter] = useState<StatusFilterValue>(ACTIVE_STATUS);
   const [operationModeFilter, setOperationModeFilter] = useState<number | null>(null);
   const [ownerTypeFilter, setOwnerTypeFilter] = useState<number | null>(null);
 
@@ -479,10 +485,7 @@ export default function MiningSettingPage() {
     leasedPower?: number | null;
   }) => {
     const operationalStatus = getOperationalStatusMeta(status);
-    const shouldHideOperationalStatus =
-      accountLeaseStatus === LEASE_STATUS_PENDING_REMOVAL ||
-      accountLeaseStatus === LEASE_STATUS_PARTIAL ||
-      accountLeaseStatus === LEASE_STATUS_FULL;
+    const shouldHideOperationalStatus = hidesOperationalStatus(accountLeaseStatus);
     const shouldShowLeaseStatus = accountLeaseStatus && accountLeaseStatus !== LEASE_STATUS_NONE;
     const leasePowerText =
       accountLeaseStatus === LEASE_STATUS_PARTIAL && formatLeasePower(leasedPower)
@@ -1344,15 +1347,13 @@ export default function MiningSettingPage() {
       const matchesStatus =
         statusFilter === null
           ? true
-          : typeof statusFilter === "number"
-            ? (String(item?.status ?? "").trim() === "" || item.status === statusFilter) &&
-              (statusFilter !== 1 ||
-                (item.account_lease_status !== LEASE_STATUS_PENDING_REMOVAL &&
-                  item.account_lease_status !== LEASE_STATUS_PARTIAL &&
-                  item.account_lease_status !== LEASE_STATUS_FULL))
-            : statusFilter === ASSET_SWITCH_ENABLED_FILTER
-              ? Number(item.asset_switch_enabled) === 1
-              : item.account_lease_status === statusFilter;
+          : statusFilter === ACTIVE_STATUS
+            ? item.status === ACTIVE_STATUS && !hidesOperationalStatus(item.account_lease_status)
+            : typeof statusFilter === "number"
+              ? String(item?.status ?? "").trim() === "" || item.status === statusFilter
+              : statusFilter === ASSET_SWITCH_ENABLED_FILTER
+                ? Number(item.asset_switch_enabled) === 1
+                : item.account_lease_status === statusFilter;
 
       const matchesOperationMode =
         operationModeFilter === null || Number(item.operation_mode) === operationModeFilter;
@@ -1467,7 +1468,7 @@ export default function MiningSettingPage() {
                     dropdownClassName="small-select-dropdown"
                     style={{ flexShrink: 0, width: 120, fontSize: "12px", textAlign: "left" }}
                   >
-                    <Option value={1} style={{ fontSize: "12px", textAlign: "left" }}>
+                    <Option value={ACTIVE_STATUS} style={{ fontSize: "12px", textAlign: "left" }}>
                       <span className="status-dot status-active" />
                       <span>{t("活跃")}</span>
                     </Option>
