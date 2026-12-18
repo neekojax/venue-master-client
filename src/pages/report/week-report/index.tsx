@@ -9,6 +9,7 @@ import ImpactCard from "./components/ImpactCard";
 import StatCard from "./components/StatCard";
 import type { WeeklyReportSnapshot } from "./components/types";
 import VenueTable from "./components/venueTable";
+import { WeeklyTransfers } from "./components/WeeklyTransfers";
 import { useSelector, useSettingsStore } from "@/stores";
 
 // import { formatPercent, getIconColor, getNumberColor } from "@/utils/format.ts";
@@ -398,6 +399,7 @@ const App: React.FC = () => {
           <ImpactCard title={t("限电影响率排名")} data={top5LimitImpactRate} onReload={handleReload} />
         </div>
 
+        {poolType === "LN" && <WeeklyTransfers sites={currentReport?.sites ?? []} />}
         <VenueTable
           data={currentReport?.sites ?? []}
           startDate={startDate}

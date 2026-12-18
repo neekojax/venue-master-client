@@ -16,16 +16,31 @@ import DashboardCardsV2 from "./components/dashboardV2";
 import { useSelector, useSettingsStore } from "@/stores";
 
 import { t } from "@/locales";
+import { AccountName } from "@/pages/mining/components/account-name";
+import { TransferDirection } from "@/pages/mining/components/transfer-flow";
+import { spanVenueRows, venueCell } from "@/pages/mining/components/transfer-rows";
 import { fetchSubAccountDailyReport } from "@/pages/report/api.tsx";
 
+const ownerName = (owner: number) => [t("自营"), t("客户"), t("合资"), t("转入")][owner] ?? "—";
 interface DataType {
+  transfer?: {
+    transfer_ratio: number;
+    related_accounts: string[];
+    impactBase: number;
+    missingSettlement: boolean;
+    missingCapacity: boolean;
+  };
   key: string;
-  accountId: string;
+  accountId: number;
+  venue_id: number;
+  venueRowSpan?: number;
   venueName: string;
   accountName: string;
   ownerType: number;
   btcOutput24h: number;
   theoreticalPower: number;
+  masterPower24h?: number;
+  backupPower24h?: number;
   power24h: number;
   effectiveRate24h: number;
   totalMachines: number;
@@ -45,6 +60,74 @@ interface DataType {
   outputEfficiency: number;
   forecastHashEfficiency: number;
 }
+function DailyTransfer({ row, accounts }: { row: DataType; accounts: Map<string, DataType> }) {
+  const { transfer, venue_id: venueId, accountName } = row;
+  if (!transfer?.related_accounts?.length) return null;
+
+  const incoming = row.ownerType === 3;
+  const names = transfer.related_accounts;
+  // 日报的转出比例是合计。多笔转出只在当日各转入方都有明细时拆开显示。
+  const peer = (name: string) => accounts.get(venueId + "-" + name);
+  const details =
+    !incoming && names.length > 1
+      ? names.flatMap((name) => {
+          const target = peer(name);
+          if (
+            target?.ownerType !== 3 ||
+            target.transfer?.related_accounts.length !== 1 ||
+            target.transfer.related_accounts[0] !== accountName
+          )
+            return [];
+          return [{ name, id: target.accountId, ratio: target.transfer.transfer_ratio }];
+        })
+      : [];
+  const flows =
+    details.length === names.length
+      ? details
+      : [
+          {
+            name: names.join("、"),
+            id: names.length === 1 ? peer(names[0])?.accountId : undefined,
+            ratio: transfer.transfer_ratio,
+          },
+        ];
+
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      {flows.map(({ name, id, ratio }) => (
+        <TransferDirection
+          key={name}
+          incoming={incoming}
+          venueId={venueId}
+          peer={name}
+          peerId={id}
+          ratio={ratio}
+          tooltip={
+            <>
+              <div>
+                {incoming ? name : accountName} → {incoming ? accountName : name} · {ratio}%
+              </div>
+              <div className="text-xs">
+                {t("影响基数")} {transfer.impactBase.toFixed(6)} EH/s
+              </div>
+            </>
+          }
+        />
+      ))}
+      {transfer.missingSettlement && (
+        <Tag className="self-start" color="orange">
+          {t("缺少结算")}
+        </Tag>
+      )}
+      {transfer.missingCapacity && (
+        <Tag className="self-start" color="orange">
+          {t("缺少理论算力")}
+        </Tag>
+      )}
+    </div>
+  );
+}
+
 const App: React.FC = () => {
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
   const [loading, setLoading] = useState(false);
@@ -77,11 +160,24 @@ const App: React.FC = () => {
   };
   const [statistics, setStatistics] = useState<any>({}); // 初始化为对象
   const [data, setData] = useState<DataType[]>([]); // 数据状态
-  const [filteredData, setFilteredData] = useState<DataType[]>([]); // 筛选后的数据
+  const accounts = React.useMemo(() => new Map(data.map((row) => [row.key, row])), [data]);
+  const filteredData = React.useMemo(
+    () =>
+      data
+        .filter((row) => !selectedSites.length || selectedSites.includes(row.accountName))
+        .sort((a, b) => a.accountName.localeCompare(b.accountName)),
+    [data, selectedSites],
+  );
   const [siteOptions, setSiteOptions] = useState<{ value: string; label: string }[]>([]);
-  const [pageSize, setPageSize] = useState(20); // 新增状态管理页大小
+  const [pageSize, setPageSize] = useState(20);
+  const [sort, setSort] = useState<{ key: string; order?: "ascend" | "descend" | null }>({
+    key: "venueName",
+    order: "ascend",
+  });
 
-  const columns: ColumnsType<DataType> = [
+  const showTransfers =
+    poolType === "LN" && filteredData.some((row) => row.transfer?.related_accounts?.length);
+  const baseColumns: ColumnsType<DataType> = [
     // {
     //   title: "场地编号",
     //   dataIndex: "siteId",
@@ -95,8 +191,8 @@ const App: React.FC = () => {
       key: "venueName",
       fixed: "left",
       width: 200,
-      render: (text: string, record: { key?: any }) => {
-        const venue_id = record?.key.split("-")[0] || 0;
+      onCell: poolType === "LN" ? venueCell : undefined,
+      render: (text: string, { venue_id }) => {
         const isSpecialVenue = text === "Arct-HF01-J XP-AR-US" || text === "ARCT Technologies-HF02-AR-US";
         return (
           <Tooltip title={text} placement="top" style={{ color: "white" }}>
@@ -131,18 +227,28 @@ const App: React.FC = () => {
       dataIndex: "accountName",
       key: "accountName",
       fixed: "left",
-      width: 170,
+      width: showTransfers ? 356 : poolType === "LN" ? 210 : 170,
+      className: showTransfers ? "!px-2" : undefined,
       render: (text, record) => {
-        const ownname =
-          record.ownerType === 0 ? (
-            <Tag color="blue" style={{ padding: "0px 2px" }}>
-              {t("自营")}
-            </Tag>
-          ) : (
-            <Tag color="green" style={{ padding: "0px 2px" }}>
-              {t("客户")}
-            </Tag>
+        if (poolType === "LN") {
+          return (
+            <AccountName
+              name={text}
+              ownerType={record.ownerType}
+              venueId={record.venue_id}
+              accountId={record.accountId}
+            >
+              {record.transfer?.related_accounts?.length ? (
+                <DailyTransfer row={record} accounts={accounts} />
+              ) : null}
+            </AccountName>
           );
+        }
+        const ownname = (
+          <Tag color={["blue", "green", "orange", "cyan"][record.ownerType]}>
+            {ownerName(record.ownerType)}
+          </Tag>
+        );
         // return { text, ownname };
         return (
           <>
@@ -331,7 +437,7 @@ const App: React.FC = () => {
     {
       title: t("总故障率"),
       dataIndex: "totalFailures",
-      key: "totalMachines",
+      key: "totalFailureRate",
       width: 100,
       align: "right",
       render: (val, record) => {
@@ -451,6 +557,91 @@ const App: React.FC = () => {
     },
   ];
 
+  const columns: ColumnsType<DataType> = baseColumns.map((column) => {
+    if (!("dataIndex" in column)) return column;
+    const field = String(column.dataIndex);
+    return {
+      ...column,
+      ...(poolType === "LN" && typeof column.sorter === "function"
+        ? {
+            sorter: true,
+            defaultSortOrder: undefined,
+            sortOrder: column.key === sort.key ? (sort.order ?? null) : null,
+          }
+        : {}),
+      render: (value: unknown, row: DataType, index: number) => {
+        const link = row.transfer;
+        if (
+          row.ownerType === 3 &&
+          [
+            "onlineRatio",
+            "totalFailures",
+            "failures24h",
+            "failureRate24h",
+            "limitImpactRate",
+            "highTemperatureRate",
+            "events",
+          ].includes(field)
+        )
+          return "—";
+        if (
+          link &&
+          ((link.missingSettlement && ["power24h", "btcOutput24h", "outputEfficiency"].includes(field)) ||
+            ((link.missingCapacity || link.missingSettlement) &&
+              [
+                "powerImpact",
+                "impactRatio",
+                "outputImpact",
+                "effectiveRate24h",
+                "forecastHashEfficiency",
+              ].includes(field)) ||
+            (field === "impactRatio" && link.impactBase === 0))
+        )
+          return "—";
+        const content = column.render ? column.render(value, row, index) : String(value);
+        if (link && field === "power24h") {
+          return (
+            <Tooltip
+              title={
+                <>
+                  <div>
+                    {t("主矿池")} {row.masterPower24h?.toFixed(8) ?? "—"} EH/s
+                  </div>
+                  <div>
+                    {t("备用矿池")} {row.backupPower24h?.toFixed(8) ?? "—"} EH/s
+                  </div>
+                </>
+              }
+            >
+              <span className="border-b border-dashed border-teal-500">{content as React.ReactNode}</span>
+            </Tooltip>
+          );
+        }
+        if (row.ownerType === 3 && ["totalMachines", "theoreticalPower"].includes(field)) {
+          return (
+            <Tooltip title={t("借用值，不重复计入汇总")}>
+              <span className="border-b border-dashed border-teal-500">{content as React.ReactNode}</span>
+            </Tooltip>
+          );
+        }
+        return content;
+      },
+    };
+  });
+
+  // 先按用户选择的列排序，再合并同一页内相邻的场地。避免表格二次排序错开合并单元格。
+  const sortedColumn = baseColumns.find((column) => column.key === sort.key);
+  const compare = sortedColumn && "sorter" in sortedColumn ? sortedColumn.sorter : undefined;
+  const displayRows =
+    poolType === "LN"
+      ? spanVenueRows(
+          sort.order && typeof compare === "function"
+            ? [...filteredData].sort((a, b) => (sort.order === "descend" ? -1 : 1) * compare(a, b))
+            : filteredData,
+          pageSize,
+        )
+      : filteredData;
+
   useEffect(() => {
     setLoading(true);
     const fetchReportData = async () => {
@@ -470,9 +661,13 @@ const App: React.FC = () => {
             return {
               key: key,
               venueName: venue.venue_name,
-              accountId: venue.account_id,
+              venue_id: Number(key.split("-")[0]) || 0,
+              accountId: Number(venue.account_id) || 0,
               accountName: venue.account_name,
-              ownerType: venue.owner_type,
+              ownerType: Number(venue.owner_type),
+              transfer: venue.transfer,
+              masterPower24h: venue.masterPower24h,
+              backupPower24h: venue.backupPower24h,
               btcOutput24h: venue.btcOutput24h || 0,
               theoreticalPower: venue.theoreticalPower || 0,
               power24h: venue.power24h || 0,
@@ -500,7 +695,6 @@ const App: React.FC = () => {
 
           // 更新状态
           setData(formattedData);
-          setFilteredData(formattedData); // 初始化筛选后的数据
 
           // 动态生成场地选项
           // const options = formattedData.map((site) => ({
@@ -521,7 +715,6 @@ const App: React.FC = () => {
           setStatistics(summary);
         } else {
           setSiteOptions([]);
-          setFilteredData([]);
           setData([]);
           setStatistics({});
           console.error("API 返回的 dailyReportStatistics 无效:", reportData);
@@ -529,7 +722,6 @@ const App: React.FC = () => {
         setLoading(false);
       } catch (error) {
         setSiteOptions([]);
-        setFilteredData([]);
         setData([]);
         setStatistics({});
         setLoading(false);
@@ -539,50 +731,74 @@ const App: React.FC = () => {
     fetchReportData();
   }, [selectedDate, poolType]);
 
-  useEffect(() => {
-    // 筛选数据
-    if (selectedSites.length > 0) {
-      // console.log(selectedSites);
-      const filtered = data.filter((item) => selectedSites.includes(item.accountName));
-      // setFilteredData(filtered);
-      setFilteredData(filtered.sort((a, b) => a.accountName.localeCompare(b.accountName))); // 按 accountName 排序
-    } else {
-      // setFilteredData(data); // 如果没有选择场地，显示所有数据
-      setFilteredData(data.sort((a, b) => a.accountName.localeCompare(b.accountName))); // 按 siteName 排序
-    }
-  }, [selectedSites, data]);
-
   // 导出数据为 CSV 的函数
   const exportToCSV = () => {
     const data = filteredData.map((item) => ({
       场地名: item.venueName,
       账户名: item.accountName,
-      账户类型: item.ownerType === 0 ? t("自营") : t("客户"),
-      "24小时产出（BTC）": item.btcOutput24h.toFixed(8),
-      "产出效率(BTC/EH)": item.outputEfficiency.toFixed(4),
+      账户类型: ownerName(item.ownerType),
+      ...(poolType === "LN"
+        ? {
+            关联子账户: item.transfer?.related_accounts.join("、") ?? "",
+            转入或转出比例: item.transfer ? item.transfer.transfer_ratio + "%" : "",
+            理论值来源: item.ownerType === 3 ? "借用（不计入合计）" : "",
+            账单状态: item.transfer?.missingSettlement
+              ? "缺少结算"
+              : item.transfer?.missingCapacity
+                ? "缺少理论算力"
+                : "",
+            "关联账户主矿池算力（E）": item.masterPower24h?.toFixed(8) ?? "—",
+            "关联账户备用矿池算力（E）": item.backupPower24h?.toFixed(8) ?? "—",
+          }
+        : {}),
+      "24小时产出（BTC）": item.transfer?.missingSettlement ? "—" : item.btcOutput24h.toFixed(8),
+      "产出效率(BTC/EH)": item.transfer?.missingSettlement ? "—" : item.outputEfficiency.toFixed(4),
       "理论算力（E）": item.theoreticalPower.toFixed(6),
-      "24小时算力（E）": item.power24h.toFixed(8),
-      "24小时有效率": item.effectiveRate24h.toFixed(2) + "%",
+      "24小时算力（E）": item.transfer?.missingSettlement ? "—" : item.power24h.toFixed(8),
+      "24小时有效率":
+        item.transfer?.missingSettlement || item.transfer?.missingCapacity
+          ? "—"
+          : item.effectiveRate24h.toFixed(2) + "%",
       托管台数: item.totalMachines.toLocaleString(),
-      在线数: item.onlineMachines.toLocaleString(),
-      在线率: item.onlineRatio + "%",
-      净有效率: item.forecastHashEfficiency.toFixed(2) + "%",
-      总故障台数: item.totalFailures.toLocaleString(),
+      在线数: item.ownerType === 3 ? "—" : item.onlineMachines.toLocaleString(),
+      在线率: item.ownerType === 3 ? "—" : item.onlineRatio + "%",
+      净有效率:
+        item.transfer?.missingSettlement || item.transfer?.missingCapacity
+          ? "—"
+          : item.forecastHashEfficiency.toFixed(2) + "%",
+      总故障台数: item.ownerType === 3 ? "—" : item.totalFailures.toLocaleString(),
       总故障率:
-        Number(item.totalFailures) > 0 && Number(item.totalMachines) > 0
-          ? ((Number(item.totalFailures) / Number(item.totalMachines)) * 100).toFixed(2) + "%"
-          : "0%",
+        item.ownerType === 3
+          ? "—"
+          : Number(item.totalFailures) > 0 && Number(item.totalMachines) > 0
+            ? ((Number(item.totalFailures) / Number(item.totalMachines)) * 100).toFixed(2) + "%"
+            : "0%",
       // 总故障率: ((item.totalFailures / item.totalMachines) * 100).toFixed(2) + "%",
-      "24小时故障数": item.failures24h.toLocaleString(),
-      "24小时故障率": item.failureRate24h.toFixed(2) + "%",
-      "在架理论算力（E）": item.onRackHashRate.toFixed(8),
-      "影响算力（E）": item.powerImpact.toFixed(8),
-      影响占比: item.impactRatio.toFixed(2) + "%",
-      "影响产出（BTC）": item.outputImpact.toFixed(8),
-      限电影响: item.limitImpactRate + "%",
-      高温影响: item.highTemperatureRate + "%",
-      限电算力: ((item.theoreticalPower * 1e6 * item.limitImpactRate) / 100).toFixed(2) + "Th/s", //record.theoreticalPower * 1e6 * value / 100
-      高温算力: ((item.theoreticalPower * 1e6 * item.highTemperatureRate) / 100).toFixed(2) + "Th/s", //item.highTemperatureRate,
+      "24小时故障数": item.ownerType === 3 ? "—" : item.failures24h.toLocaleString(),
+      "24小时故障率": item.ownerType === 3 ? "—" : item.failureRate24h.toFixed(2) + "%",
+      "在架理论算力（E）": item.ownerType === 3 ? "—" : item.onRackHashRate.toFixed(8),
+      "影响算力（E）":
+        item.transfer?.missingSettlement || item.transfer?.missingCapacity
+          ? "—"
+          : item.powerImpact.toFixed(8),
+      影响占比:
+        item.transfer?.missingSettlement || item.transfer?.missingCapacity || item.transfer?.impactBase === 0
+          ? "—"
+          : item.impactRatio.toFixed(2) + "%",
+      "影响产出（BTC）":
+        item.transfer?.missingSettlement || item.transfer?.missingCapacity
+          ? "—"
+          : item.outputImpact.toFixed(8),
+      限电影响: item.ownerType === 3 ? "—" : item.limitImpactRate + "%",
+      高温影响: item.ownerType === 3 ? "—" : item.highTemperatureRate + "%",
+      限电算力:
+        item.ownerType === 3
+          ? "—"
+          : ((item.theoreticalPower * 1e6 * item.limitImpactRate) / 100).toFixed(2) + "Th/s", //record.theoreticalPower * 1e6 * value / 100
+      高温算力:
+        item.ownerType === 3
+          ? "—"
+          : ((item.theoreticalPower * 1e6 * item.highTemperatureRate) / 100).toFixed(2) + "Th/s", //item.highTemperatureRate,
       事件描述: item.events,
     }));
 
@@ -662,6 +878,11 @@ const App: React.FC = () => {
   return (
     <div className="min-h-screen">
       <div className="mx-auto">
+        {data.some((row) => row.transfer?.missingSettlement || row.transfer?.missingCapacity) && (
+          <div className="mb-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            {t("关联账户缺少结算或理论算力，汇总仅反映已收到的数据，暂不计算缺失部分的影响。")}
+          </div>
+        )}
         <div className="mb-6">
           <div className="flex items-center justify-between mb-6">
             <h1 className="text-2xl font-bold text-gray-800">
@@ -716,18 +937,22 @@ const App: React.FC = () => {
               {t("导出报表")}
             </Button>
           </div>
-          <Table
+          <Table<DataType>
             columns={columns}
             loading={loading}
-            dataSource={filteredData}
+            dataSource={displayRows}
+            onChange={(pagination, _filters, sorter, extra) => {
+              setPageSize(pagination.pageSize ?? 20);
+              if (extra.action === "sort") {
+                const active = Array.isArray(sorter) ? sorter[0] : sorter;
+                setSort({ key: String(active?.columnKey ?? ""), order: active?.order });
+              }
+            }}
             scroll={{ x: 1500 }}
             sticky={true}
             pagination={{
               pageSize: pageSize, // 使用动态 pageSize
               showSizeChanger: true,
-              onShowSizeChange: (size) => {
-                setPageSize(size); // 更新 pageSize 状态
-              },
               showQuickJumper: true,
               showTotal: (total) => t("共 {{total}} 条", { total: total }),
             }}

@@ -1,6 +1,23 @@
 export type AccountLeaseStatus = "全部租赁" | "部分租赁" | "部分租赁算力" | "非租赁" | "待撤场";
 
+export type TransferRule = {
+  id: number;
+  source_pool_id: number;
+  target_pool_id: number;
+  source_name: string;
+  target_name: string;
+  transfer_ratio: number;
+  start_time: string;
+  end_time: string;
+  remark?: string;
+};
+
 export type MiningPool = {
+  transfers?: TransferRule[];
+  source_pool_id?: number;
+  transfer_ratio?: number;
+  start_time?: string;
+  end_time?: string;
   id: number;
   venue_id: number;
   pool_name: string;

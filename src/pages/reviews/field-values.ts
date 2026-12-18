@@ -44,6 +44,11 @@ function knownOperation(key: string) {
 }
 
 export function operationName(key: string) {
+  if (key.startsWith("pool-change.transfer-")) {
+    return (
+      ({ create: "新增", update: "修改", delete: "删除" }[key.split("transfer-")[1]] ?? "") + "算力转入记录"
+    );
+  }
   const [kind, action] = key.split(".");
   return (
     knownOperation(key) ??
@@ -60,7 +65,7 @@ const frequency = { isoverclocked: yesNo };
 const account = {
   ...frequency,
   heatdissmode: { 0: "其他", 1: "风冷", 2: "水冷" },
-  ownertype: { 0: "自营", 1: "客户", 2: "合资" },
+  ownertype: { 0: "自营", 1: "客户", 2: "合资", 3: "转入" },
   status: { 0: "关机", 1: "活跃", 2: "已撤场", 3: "入库" },
 };
 const venue = { operationmode: { 1: "代管", 2: "托管" } };

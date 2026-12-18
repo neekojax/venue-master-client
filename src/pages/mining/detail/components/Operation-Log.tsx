@@ -324,7 +324,10 @@ const OperationLog: React.FC = () => {
         rowKey="id"
         loading={isLoading}
         columns={withPendingColumns(columns, organization)}
-        dataSource={withPendingRows(records, canManage ? (pending.data ?? []) : [])}
+        dataSource={withPendingRows(
+          records,
+          canManage ? (pending.data ?? []).filter((r) => !r.operation.includes(".transfer-")) : [],
+        )}
         pagination={{ current: page, onChange: setPage, defaultPageSize: 20 }}
       />
 

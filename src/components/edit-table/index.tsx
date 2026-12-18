@@ -9,6 +9,7 @@ import { t } from "@/locales";
 
 type EditTableProps = {
   tableData: any[];
+  preparePageRows?: (rows: any[]) => any[];
   setTableData: React.Dispatch<React.SetStateAction<any[]>>;
   columns: any;
   components?: any;
@@ -22,6 +23,7 @@ type EditTableProps = {
 
 export default function EditTable({
   tableData,
+  preparePageRows,
   columns,
   components,
   handleDelete,
@@ -60,7 +62,8 @@ export default function EditTable({
   ];
 
   // 计算当前页的数据
-  const paginatedData = tableData.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const page = tableData.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const paginatedData = preparePageRows ? preparePageRows(page) : page;
 
   const validateFields = (data: any) => {
     return Object.values(data).every((value) => value !== null && value !== undefined && value !== "");

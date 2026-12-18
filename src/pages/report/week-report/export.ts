@@ -198,6 +198,59 @@ function addDailyRates(sheet: ExcelJS.Worksheet, report: WeeklyReportSnapshot) {
   }
 }
 
+function addTransferDays(workbook: ExcelJS.Workbook, sites: DataItem[], period: string) {
+  if (!sites.some((site) => site.daily_items?.some((day) => day.transfers?.length))) return;
+  const columns: ReportColumn[] = [
+    { label: "场地", width: 26 },
+    { label: "日期", width: 16 },
+    { label: "子账户", width: 24 },
+    { label: "账户归属", width: 16 },
+    { label: "关联子账户", width: 26, notes: true },
+    { label: "转入或转出比例", width: 18, format: "0.00##%" },
+    { label: "理论台数", width: 16 },
+    { label: "理论算力 (PH/s)", width: 19, format: hashFormat },
+    { label: "实际算力 (PH/s)", width: 19, format: hashFormat },
+    { label: "算力有效率", width: 16, format: rateFormat },
+    { label: "影响基数 (PH/s)", width: 19, format: hashFormat },
+    { label: "影响算力 (PH/s)", width: 19, format: hashFormat },
+    { label: "产出 (BTC)", width: 20, format: "0.00000000" },
+    { label: "产出影响 (BTC)", width: 20, format: "0.00000000" },
+    { label: "备注", width: 36, notes: true },
+  ];
+  const sheet = addReportSheet(workbook, t("转入逐日明细"), columns, 3, period);
+  for (const site of sites) {
+    for (const day of site.daily_items ?? []) {
+      for (const a of day.transfers ?? []) {
+        const missing = a.missingSettlement || a.missingCapacity;
+        const notes = [
+          a.owner_type === 3 && t("借用值，不重复计入汇总"),
+          a.missingSettlement && t("缺少结算"),
+          a.missingCapacity && t("缺少理论算力"),
+        ].filter(Boolean);
+        const row = sheet.addRow([
+          site.venue_name,
+          day.Date,
+          a.account_name,
+          t(a.owner_type === 3 ? "转入" : "客户"),
+          a.related_accounts.join("、"),
+          percent(a.transfer_ratio),
+          a.missingCapacity ? null : a.machines,
+          a.missingCapacity ? null : a.theoreticalPower * 1000,
+          a.missingSettlement ? null : a.power24h * 1000,
+          missing ? null : percent(a.effectiveRate24h),
+          a.missingCapacity ? null : a.impactBase * 1000,
+          missing ? null : a.powerImpact * 1000,
+          a.missingSettlement ? null : a.btcOutput24h,
+          missing ? null : a.outputImpact,
+          notes.join(" · "),
+        ]);
+        styleDataRow(row, columns, false);
+      }
+    }
+  }
+  sheet.autoFilter = { from: { row: 2, column: 1 }, to: { row: sheet.rowCount, column: sheet.columnCount } };
+}
+
 export async function downloadWeeklyReport(report: WeeklyReportSnapshot) {
   const { sites, summary, poolType, startDate, endDate } = report;
   const workbook = new ExcelJS.Workbook();
@@ -276,6 +329,7 @@ export async function downloadWeeklyReport(report: WeeklyReportSnapshot) {
       to: { row: sheet.rowCount, column: sheet.columnCount },
     };
   }
+  if (poolType === "LN") addTransferDays(workbook, sites, period);
   const buffer = await workbook.xlsx.writeBuffer();
   saveAs(
     new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),

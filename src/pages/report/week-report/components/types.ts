@@ -37,6 +37,22 @@ export interface DailyFailureRate {
 }
 
 export interface DailyData {
+  transfers?: {
+    account_name: string;
+    owner_type: number;
+    related_accounts: string[];
+    transfer_ratio: number;
+    machines: number;
+    theoreticalPower: number;
+    impactBase: number;
+    power24h: number;
+    btcOutput24h: number;
+    effectiveRate24h: number;
+    powerImpact: number;
+    outputImpact: number;
+    missingSettlement: boolean;
+    missingCapacity: boolean;
+  }[];
   BtcOutput24h?: number;
   Date: string; // 日期
   VenueName: string; // 场馆名称
@@ -71,7 +87,24 @@ export interface DailyData {
   cloud_power_rate: number; // 云算力率（%）
 }
 
+export interface TransferPeriod {
+  related_accounts?: string[];
+  averageMachines?: number;
+  account_name: string;
+  owner_type: number;
+  days: number;
+  missingDays: number;
+  ratios: number[];
+  averageTheory: number;
+  averageActual: number;
+  efficiency: number;
+  averageImpact: number;
+  btc: number;
+  outputImpact: number;
+}
+
 export interface DataItem {
+  transfers?: TransferPeriod[];
   weekly_btc_output?: number;
   venue_id: number; // 场馆 ID
   venue_name: string; // 场馆名称

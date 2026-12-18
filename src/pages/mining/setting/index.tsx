@@ -41,6 +41,8 @@ import { recordFormModal } from "@/components/edit-modal/appearance";
 import { FormSection } from "@/components/edit-modal/form-section";
 import EditTable from "@/components/edit-table";
 import { FavoriteButton } from "@/components/FavoriteButton";
+import { AccountName, NameCopyButton } from "../components/account-name";
+import { spanVenueRows, venueCell } from "../components/transfer-rows";
 import { accountNotices, AccountReviewCell } from "./pending-account";
 import { ROUTE_PATHS } from "@/constants/common";
 import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
@@ -55,6 +57,7 @@ import { usePendingSubmissions } from "@/pages/reviews/use-pending-submissions";
 
 const { Option } = Select;
 import ExcelUpload from "@/components/excel-upload";
+import type { TransferRule } from "../type";
 
 import { t } from "@/locales";
 import ResizableHeaderCell from "@/pages/custody-statistics/statistics/components/ResizableHeaderCell";
@@ -121,24 +124,6 @@ const LEASE_STATUS_COLOR_MAP: Record<AccountLeaseStatus, string> = {
   待撤场: "#d9480f",
 };
 
-const copyText = async (text: string) => {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-    } else {
-      const textarea = document.createElement("textarea");
-      textarea.value = text;
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand("copy");
-      document.body.removeChild(textarea);
-    }
-    message.success(t("已复制"));
-  } catch {
-    message.error(t("复制失败"));
-  }
-};
-
 const hidesOperationalStatus = (leaseStatus?: AccountLeaseStatus) =>
   leaseStatus === LEASE_STATUS_PENDING_REMOVAL ||
   leaseStatus === LEASE_STATUS_PARTIAL ||
@@ -182,6 +167,8 @@ type MiningPoolTableRow = {
   pool_type?: string;
   operation_mode?: number;
   owner_type?: number;
+  transfers?: TransferRule[];
+  transfer_master_id?: number;
   theoretical_hashrate?: number | string;
   is_overclocked?: number | null;
   overclock_hashrate_per_machine?: number | null;
@@ -521,6 +508,8 @@ export default function MiningSettingPage() {
             pool_name: any;
             country: any;
             owner_type: any;
+            transfer_master_id?: number;
+            transfers?: TransferRule[];
             hosted_machine: any;
             status: any;
             pool_category: any;
@@ -560,6 +549,8 @@ export default function MiningSettingPage() {
             pool_name: item.pool_name,
             country: item.country,
             owner_type: Number(item.owner_type ?? 2),
+            transfer_master_id: item.transfer_master_id,
+            transfers: item.transfers,
             hosted_machine: item.hosted_machine,
             status: item.status,
             pool_category: item.pool_category,
@@ -623,6 +614,65 @@ export default function MiningSettingPage() {
   const canRebuildHistory = isMainCategory && allows("asset-pool-record:manage");
   const showAssetActions = canBindAssetSite || canRebuildHistory;
 
+  // 根据搜索词过滤数据
+  const filteredData = tableData
+    .filter((item: { [key: string]: any }) => {
+      // 审核入口只展示当前组织的目标行，自选和普通列表筛选仍保留给用户返回时使用。
+      if (linkedPoolId !== null) {
+        return (
+          linkedOrganization === poolType &&
+          item.pool_type === poolType &&
+          item.pool_category === poolCategory &&
+          String(item.pool_id) === linkedPoolId
+        );
+      }
+      // 1️⃣ 搜索词过滤
+      const search = (searchTerm || "").trim().toLowerCase();
+      const matchesSearch =
+        search === "" ||
+        String(item?.venue_name || "")
+          .toLowerCase()
+          .includes(search) ||
+        String(item?.pool_name || "")
+          .toLowerCase()
+          .includes(search);
+
+      // 2️⃣ 收藏过滤
+      const matchesCollection = !showCollectionOnly || item.collection === 1;
+
+      // 3️⃣ 状态过滤
+      const matchesStatus =
+        statusFilter === null
+          ? true
+          : statusFilter === ACTIVE_STATUS
+            ? item.status === ACTIVE_STATUS && !hidesOperationalStatus(item.account_lease_status)
+            : typeof statusFilter === "number"
+              ? String(item?.status ?? "").trim() === "" || item.status === statusFilter
+              : statusFilter === ASSET_SWITCH_ENABLED_FILTER
+                ? Number(item.asset_switch_enabled) === 1
+                : item.account_lease_status === statusFilter;
+
+      const matchesOperationMode =
+        operationModeFilter === null || Number(item.operation_mode) === operationModeFilter;
+      const matchesOwnerType = ownerTypeFilter === null || Number(item.owner_type) === ownerTypeFilter;
+
+      return matchesSearch && matchesCollection && matchesStatus && matchesOperationMode && matchesOwnerType;
+    })
+    .sort((a: any, b: any) => {
+      if (hashrateSortOrder) {
+        const diff = Number(a.theoretical_hashrate) - Number(b.theoretical_hashrate);
+        return hashrateSortOrder === "ascend" ? diff : -diff;
+      }
+
+      const nameA = a.venue_name.toLowerCase();
+      const nameB = b.venue_name.toLowerCase();
+
+      return nameA.localeCompare(nameB);
+    });
+
+  const showTransfers =
+    poolType === "LN" && filteredData.some((row: MiningPoolTableRow) => row.transfers?.length);
+
   const columns = useMemo(
     () => [
       {
@@ -646,6 +696,7 @@ export default function MiningSettingPage() {
         title: headerTitle(t("场地")),
         dataIndex: "venue_name",
         key: "venue_name",
+        onCell: poolType === "LN" ? venueCell : undefined,
         width: venueNameColumnWidth,
         onHeaderCell: () =>
           ({
@@ -709,17 +760,7 @@ export default function MiningSettingPage() {
                 >
                   {text}
                 </Link>
-                <Button
-                  type="text"
-                  size="small"
-                  aria-label={t("复制")}
-                  icon={<CopyOutlined />}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    void copyText(text);
-                  }}
-                />
+                <NameCopyButton name={text} />
 
                 {/* 收藏按钮 */}
                 <FavoriteButton
@@ -749,6 +790,7 @@ export default function MiningSettingPage() {
         title: headerTitle(t("场地属性")),
         dataIndex: "operation_mode",
         key: "operation_mode",
+        onCell: poolType === "LN" ? venueCell : undefined,
         width: 100,
         render: (value: number | undefined) => {
           const isHosted = Number(value) === 2;
@@ -769,68 +811,17 @@ export default function MiningSettingPage() {
         title: headerTitle(t("子账户")),
         dataIndex: "pool_name",
         key: "pool_name",
-        width: 200,
-        // render: (text: any) => <span style={{ color: "#333" }}>{text}</span>,
-        render: (text: any, record: { venue_id?: any; pool_id?: any; owner_type?: number }) => {
-          const ownerType = Number(record.owner_type ?? 2);
-          const ownerMeta =
-            ownerType === 0
-              ? { label: t("自营"), color: "#2F8F5B", background: "#F0FFF4", borderColor: "#B7E4C7" }
-              : ownerType === 1
-                ? { label: t("客户"), color: "#7C5CC4", background: "#F6F0FF", borderColor: "#D8C4FF" }
-                : { label: t("合资"), color: "#C47B16", background: "#FFF7E6", borderColor: "#FFD49F" };
-
-          return (
-            // render: (text: any) => (
-            <Tooltip
-              title={text}
-              placement="top"
-              overlayInnerStyle={{ color: "white" }}
-              style={{ color: "white" }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  width: "100%",
-                  overflow: "hidden",
-                  color: "#333",
-                }}
-              >
-                <Link
-                  to={ROUTE_PATHS.miningDetail(record.venue_id, record.pool_id)}
-                  className="text-blue-500 hover:underline"
-                  style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                >
-                  {text}
-                </Link>
-                <Button
-                  type="text"
-                  size="small"
-                  aria-label={t("复制")}
-                  icon={<CopyOutlined />}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    void copyText(text);
-                  }}
-                />
-                <Tag
-                  style={{
-                    marginInlineEnd: 0,
-                    marginLeft: "auto",
-                    color: ownerMeta.color,
-                    background: ownerMeta.background,
-                    borderColor: ownerMeta.borderColor,
-                  }}
-                >
-                  {ownerMeta.label}
-                </Tag>
-              </div>
-            </Tooltip>
-          );
-        },
+        width: showTransfers ? 356 : 200,
+        className: showTransfers ? "!px-2" : undefined,
+        render: (text: string, record: MiningPoolTableRow) => (
+          <AccountName
+            name={text}
+            ownerType={record.owner_type ?? 2}
+            venueId={record.venue_id}
+            accountId={record.transfer_master_id ?? record.pool_id}
+            rules={poolType === "LN" ? record.transfers : undefined}
+          />
+        ),
       },
       {
         title: headerTitle(t("所属国家")),
@@ -1091,7 +1082,7 @@ export default function MiningSettingPage() {
                   {t("添加备用矿池")}
                 </Button>
               )}
-              {showAssetActions && isMainPool && (
+              {showAssetActions && isMainPool && record.owner_type !== 3 && (
                 <Dropdown
                   trigger={["click"]}
                   menu={{
@@ -1164,6 +1155,7 @@ export default function MiningSettingPage() {
       canBindAssetSite,
       canRebuildHistory,
       showBackupAction,
+      showTransfers,
       poolType,
       notices,
       showAssetActions,
@@ -1316,62 +1308,6 @@ export default function MiningSettingPage() {
   //     }
   //     return 0; // 相等
   //   });
-
-  // 根据搜索词过滤数据
-  const filteredData = tableData
-    .filter((item: { [key: string]: any }) => {
-      // 审核入口只展示当前组织的目标行，自选和普通列表筛选仍保留给用户返回时使用。
-      if (linkedPoolId !== null) {
-        return (
-          linkedOrganization === poolType &&
-          item.pool_type === poolType &&
-          item.pool_category === poolCategory &&
-          String(item.pool_id) === linkedPoolId
-        );
-      }
-      // 1️⃣ 搜索词过滤
-      const search = (searchTerm || "").trim().toLowerCase();
-      const matchesSearch =
-        search === "" ||
-        String(item?.venue_name || "")
-          .toLowerCase()
-          .includes(search) ||
-        String(item?.pool_name || "")
-          .toLowerCase()
-          .includes(search);
-
-      // 2️⃣ 收藏过滤
-      const matchesCollection = !showCollectionOnly || item.collection === 1;
-
-      // 3️⃣ 状态过滤
-      const matchesStatus =
-        statusFilter === null
-          ? true
-          : statusFilter === ACTIVE_STATUS
-            ? item.status === ACTIVE_STATUS && !hidesOperationalStatus(item.account_lease_status)
-            : typeof statusFilter === "number"
-              ? String(item?.status ?? "").trim() === "" || item.status === statusFilter
-              : statusFilter === ASSET_SWITCH_ENABLED_FILTER
-                ? Number(item.asset_switch_enabled) === 1
-                : item.account_lease_status === statusFilter;
-
-      const matchesOperationMode =
-        operationModeFilter === null || Number(item.operation_mode) === operationModeFilter;
-      const matchesOwnerType = ownerTypeFilter === null || Number(item.owner_type) === ownerTypeFilter;
-
-      return matchesSearch && matchesCollection && matchesStatus && matchesOperationMode && matchesOwnerType;
-    })
-    .sort((a: any, b: any) => {
-      if (hashrateSortOrder) {
-        const diff = Number(a.theoretical_hashrate) - Number(b.theoretical_hashrate);
-        return hashrateSortOrder === "ascend" ? diff : -diff;
-      }
-
-      const nameA = a.venue_name.toLowerCase();
-      const nameB = b.venue_name.toLowerCase();
-
-      return nameA.localeCompare(nameB);
-    });
 
   const selectedAssetSite = assetSiteList.find((item) => Number(item.id) === Number(selectedAssetSiteId));
   const isSelectedCurrentBoundAssetSite =
@@ -1535,6 +1471,7 @@ export default function MiningSettingPage() {
                     <Option value={0}>{t("自营")}</Option>
                     <Option value={1}>{t("客户")}</Option>
                     <Option value={2}>{t("合资")}</Option>
+                    {poolType === "LN" && <Option value={3}>{t("转入")}</Option>}
                   </Select>
 
                   <Button
@@ -1590,6 +1527,7 @@ export default function MiningSettingPage() {
         ) : (
           <EditTable
             tableData={filteredData}
+            preparePageRows={poolType === "LN" ? spanVenueRows : undefined}
             setTableData={setTableData}
             columns={accountColumns}
             components={{ header: { cell: ResizableHeaderCell } }}
@@ -1795,7 +1733,7 @@ export default function MiningSettingPage() {
                     ]}
                   />
                 </Form.Item>
-                <PoolAccountFields />
+                <PoolAccountFields transfer={currentRow?.owner_type === 3} />
               </div>
             </FormSection>
             <FormSection title={t("矿池链接")} icon={<LinkOutlined />}>

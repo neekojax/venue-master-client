@@ -44,6 +44,16 @@ export function usePendingSubmissions({ module, organization, poolId, enabled }:
             ? ["mining-pool-list", organization]
             : [module === "pool-change" ? "pool-list" : "asset-pool-record-list", poolId];
         await client.invalidateQueries({ queryKey: listKey });
+        if (
+          module === "pool-change" &&
+          organization === "LN" &&
+          previous.some((r) => r.operation.includes(".transfer-") && !items.has(r.id))
+        ) {
+          await Promise.all([
+            client.invalidateQueries({ queryKey: ["transfer-records"] }),
+            client.invalidateQueries({ queryKey: ["mining-pool-list", organization] }),
+          ]);
+        }
       }
       return [...items.values()];
     },

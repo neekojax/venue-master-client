@@ -5,6 +5,8 @@ import { ExportOutlined, LineChartOutlined, SearchOutlined } from "@ant-design/i
 import { Button, Col, Input, Radio, Row, Select, Spin, Switch, Table, Tag, Tooltip } from "antd";
 // import EditTable from "@/components/edit-table";
 import { FavoriteButton } from "@/components/FavoriteButton";
+import { AccountName } from "../components/account-name";
+import type { TransferRule } from "../type";
 import { ROUTE_PATHS } from "@/constants/common";
 import useAuthRedirect from "@/hooks/useAuthRedirect.ts";
 import { useSelector, useSettingsStore } from "@/stores";
@@ -16,6 +18,14 @@ import { t } from "@/locales";
 import ResizableHeaderCell from "@/pages/custody-statistics/statistics/components/ResizableHeaderCell";
 import { useMiningHashRateList } from "@/pages/mining/hook.ts";
 
+type HashAccount = {
+  venue_id: number;
+  pool_id?: number;
+  owner_type: number;
+  transfer_master_id?: number;
+  transfers?: TransferRule[];
+};
+
 const StoragePrefix = "mining-hash";
 const { Option } = Select;
 
@@ -23,12 +33,14 @@ export default function MiningHashRatePage() {
   useAuthRedirect();
 
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
-  const [poolCategory, setPoolCategoryType] = useState<string>(() => {
+  const [chosenCategory, setPoolCategoryType] = useState<string>(() => {
     // 矿池类别是与后端约定的数据值，必须保持中文，不随界面语言切换
+    if (poolType === "LN") return "账户合计";
     const saved = localStorage.getItem(`${StoragePrefix}_poolCategory`);
     return saved === "主矿池" || saved === "备用矿池" ? saved : "主矿池";
   });
 
+  const poolCategory = chosenCategory === "账户合计" && poolType !== "LN" ? "主矿池" : chosenCategory;
   const { data: hashData, isLoading: isLoadingPools } = useMiningHashRateList(poolType, poolCategory);
 
   const [columns, setColumns] = useState<any>([]);
@@ -69,6 +81,7 @@ export default function MiningHashRatePage() {
             offline: any;
             last_hash: any;
             last_settlement_hash: any;
+            hosted_machine: number;
             theoretical: any;
             last_hash_rate_effective: any;
             last_settlement_profit_btc: any;
@@ -79,6 +92,8 @@ export default function MiningHashRatePage() {
             collection: any;
             operation_mode: number;
             owner_type: number;
+            transfer_master_id?: number;
+            transfers?: TransferRule[];
           },
           index: any,
         ) => {
@@ -93,11 +108,14 @@ export default function MiningHashRatePage() {
             pool_name: item.pool_name,
             operation_mode: item.operation_mode,
             owner_type: item.owner_type,
+            transfer_master_id: item.transfer_master_id,
+            transfers: item.transfers,
             current_hash: item.current_hash,
             online: item.online,
             offline: item.offline,
             last_hash: item.last_hash,
             last_settlement_hash: item.last_settlement_hash,
+            hosted_machine: item.hosted_machine,
             theoretical: item.theoretical,
             last_hash_rate_effective: item.last_hash_rate_effective,
             last_settlement_profit_btc: item.last_settlement_profit_btc,
@@ -114,6 +132,44 @@ export default function MiningHashRatePage() {
       setTableData([]);
     }
   }, [hashData]);
+
+  // 根据搜索词过滤数据
+  const filteredData = tableData
+    .filter((item: { [key: string]: any }) => {
+      // 1️⃣ 搜索词过滤
+      const keyword = searchTerm.trim().toLowerCase();
+      const venueAttribute = Number(item.operation_mode) === 2 ? t("托管") : t("代管");
+      const accountAttribute =
+        Number(item.owner_type) === 0
+          ? t("自营")
+          : Number(item.owner_type) === 1
+            ? t("客户")
+            : Number(item.owner_type) === 3
+              ? t("转入")
+              : t("合资");
+      const matchesSearch =
+        keyword === "" ||
+        Object.values(item).some(
+          (value) =>
+            value != null && typeof value !== "object" && String(value).toLowerCase().includes(keyword),
+        ) ||
+        [venueAttribute, accountAttribute].some((value) => value.toLowerCase().includes(keyword));
+
+      // 2️⃣ 收藏过滤
+      const matchesCollection = !showCollectionOnly || item.collection === 1;
+      const matchesOperationMode =
+        operationModeFilter === null || Number(item.operation_mode) === operationModeFilter;
+      const matchesOwnerType = ownerTypeFilter === null || Number(item.owner_type) === ownerTypeFilter;
+
+      return matchesSearch && matchesCollection && matchesOperationMode && matchesOwnerType;
+    })
+    .sort((a: any, b: any) => {
+      const nameA = a.venue_name.toLowerCase();
+      const nameB = b.venue_name.toLowerCase();
+      return nameA.localeCompare(nameB);
+    });
+
+  const showTransfers = poolType === "LN" && filteredData.some((row: HashAccount) => row.transfers?.length);
 
   // 表头定义
   useEffect(() => {
@@ -232,16 +288,29 @@ export default function MiningHashRatePage() {
         dataIndex: "pool_name",
         key: "pool_name",
         responsive: ["xs", "sm", "md"], // 适配所有屏幕
-        width: "100px",
-        // render: (text: any) => <span style={{ color: "#333" }}>{text}</span>,
-        render: (text: any, record: { owner_type?: number }) => {
+        width: showTransfers ? 356 : poolType === "LN" ? 200 : "100px",
+        className: showTransfers ? "!px-2" : undefined,
+        render: (text: string, record: HashAccount) => {
+          if (poolType === "LN") {
+            return (
+              <AccountName
+                name={text}
+                ownerType={Number(record.owner_type ?? 2)}
+                venueId={record.venue_id}
+                accountId={record.transfer_master_id ?? record.pool_id}
+                rules={record.transfers}
+              />
+            );
+          }
           const ownerType = Number(record.owner_type ?? 2);
           const ownerMeta =
             ownerType === 0
               ? { label: t("自营"), color: "#2F8F5B", background: "#F0FFF4", borderColor: "#B7E4C7" }
               : ownerType === 1
                 ? { label: t("客户"), color: "#7C5CC4", background: "#F6F0FF", borderColor: "#D8C4FF" }
-                : { label: t("合资"), color: "#C47B16", background: "#FFF7E6", borderColor: "#FFD49F" };
+                : ownerType === 3
+                  ? { label: t("转入"), color: "#087E85", background: "#E7FAF8", borderColor: "#94E2D9" }
+                  : { label: t("合资"), color: "#C47B16", background: "#FFF7E6", borderColor: "#FFD49F" };
 
           return (
             <Tooltip
@@ -300,6 +369,22 @@ export default function MiningHashRatePage() {
         },
       },
       {
+        title: t("理论台数"),
+        dataIndex: "hosted_machine",
+        key: "hosted_machine",
+        align: "right",
+        hidden: poolType !== "LN",
+        render: (v: number, row: { owner_type: number }) =>
+          row.owner_type === 3 ? (
+            <Tooltip title={t("借用值，不重复计入汇总")}>
+              <span className="border-b border-dashed border-teal-500">{v?.toLocaleString() ?? "—"}</span>
+            </Tooltip>
+          ) : (
+            (v?.toLocaleString() ?? "—")
+          ),
+        sorter: (a: any, b: any) => a.hosted_machine - b.hosted_machine,
+      },
+      {
         title: t("理论算力"),
         dataIndex: "theoretical",
         key: "theoretical",
@@ -354,7 +439,7 @@ export default function MiningHashRatePage() {
       {
         title: t("在线/离线"),
         key: "status",
-        render: (_text: any, record: any) => (
+        render: (_text: unknown, record: { online?: number; offline?: number }) => (
           <span className="inline-grid grid-cols-2 gap-2 whitespace-nowrap tabular-nums">
             <Tag color="success" className="!m-0 min-w-[52px] text-center">
               {record.online ?? "--"}
@@ -367,7 +452,7 @@ export default function MiningHashRatePage() {
       },
       {
         title: () => (
-          <Tooltip title={t("昨日算力达成率")}>
+          <Tooltip title={t("实时算力达成率")}>
             <span
               style={{
                 display: "inline-block",
@@ -383,7 +468,8 @@ export default function MiningHashRatePage() {
         ),
         dataIndex: "last_hash_rate_effective",
         key: "last_hash_rate_effective",
-        render: (text: any) => {
+        render: (text: any, row: { owner_type: number; theoretical: string }) => {
+          if (row.owner_type === 3 && !(parseFloat(row.theoretical) > 0)) return "—";
           const value = parseFloat(String(text ?? ""));
           if (!Number.isFinite(value)) return "--";
           return (
@@ -449,7 +535,7 @@ export default function MiningHashRatePage() {
         ),
       },
     ]);
-  }, [poolType, venueNameColumnWidth]);
+  }, [poolType, venueNameColumnWidth, showTransfers]);
 
   // 搜索处理函数
   const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -467,35 +553,8 @@ export default function MiningHashRatePage() {
 
   const handlePoolCategoryChange = (e: any) => {
     setPoolCategoryType(e.target.value);
-    localStorage.setItem(`${StoragePrefix}_poolCategory`, e.target.value);
+    if (e.target.value !== "账户合计") localStorage.setItem(`${StoragePrefix}_poolCategory`, e.target.value);
   };
-
-  // 根据搜索词过滤数据
-  const filteredData = tableData
-    .filter((item: { [key: string]: any }) => {
-      // 1️⃣ 搜索词过滤
-      const keyword = searchTerm.trim().toLowerCase();
-      const venueAttribute = Number(item.operation_mode) === 2 ? t("托管") : t("代管");
-      const accountAttribute =
-        Number(item.owner_type) === 0 ? t("自营") : Number(item.owner_type) === 1 ? t("客户") : t("合资");
-      const matchesSearch =
-        keyword === "" ||
-        Object.values(item).some((value) => String(value).toLowerCase().includes(keyword)) ||
-        [venueAttribute, accountAttribute].some((value) => value.toLowerCase().includes(keyword));
-
-      // 2️⃣ 收藏过滤
-      const matchesCollection = !showCollectionOnly || item.collection === 1;
-      const matchesOperationMode =
-        operationModeFilter === null || Number(item.operation_mode) === operationModeFilter;
-      const matchesOwnerType = ownerTypeFilter === null || Number(item.owner_type) === ownerTypeFilter;
-
-      return matchesSearch && matchesCollection && matchesOperationMode && matchesOwnerType;
-    })
-    .sort((a: any, b: any) => {
-      const nameA = a.venue_name.toLowerCase();
-      const nameB = b.venue_name.toLowerCase();
-      return nameA.localeCompare(nameB);
-    });
 
   return (
     <div>
@@ -520,6 +579,11 @@ export default function MiningHashRatePage() {
               value={poolCategory}
               style={{ marginLeft: "10px", fontSize: "13px" }}
             >
+              {poolType === "LN" && (
+                <Radio.Button value="账户合计" style={{ fontSize: "12px" }}>
+                  {t("主备合计")}
+                </Radio.Button>
+              )}
               <Radio.Button value="主矿池" style={{ fontSize: "12px" }}>
                 {t("主矿池")}
               </Radio.Button>
@@ -562,6 +626,7 @@ export default function MiningHashRatePage() {
               <Option value={0}>{t("自营")}</Option>
               <Option value={1}>{t("客户")}</Option>
               <Option value={2}>{t("合资")}</Option>
+              {poolType === "LN" && <Option value={3}>{t("转入")}</Option>}
             </Select>
 
             <Button size="middle" icon={<ExportOutlined />} onClick={onDownload}>

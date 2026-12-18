@@ -3,6 +3,7 @@ import { ApartmentOutlined, ControlOutlined, LinkOutlined, LockOutlined } from "
 import { Form, type FormInstance, Input, InputNumber, Radio, Select } from "antd";
 import { FormSection } from "@/components/edit-modal/form-section";
 import type { MiningPool } from "../type.tsx";
+import { TransferFields } from "./transfer";
 import { useSettingsStore } from "@/stores";
 
 import { t } from "@/locales";
@@ -34,7 +35,14 @@ function CoolingModeField() {
   );
 }
 
-export function PoolAccountFields() {
+export function PoolAccountFields({
+  creating = false,
+  transfer = false,
+}: {
+  creating?: boolean;
+  transfer?: boolean;
+}) {
+  const org = useSettingsStore((state) => state.poolType);
   return (
     <>
       <Form.Item
@@ -53,10 +61,12 @@ export function PoolAccountFields() {
       </Form.Item>
       <Form.Item label={t("账户归属")} name="owner_type" initialValue={2} rules={[{ required: true }]}>
         <Select
+          disabled={transfer}
           options={[
             { value: 0, label: t("自营") },
             { value: 1, label: t("客户") },
             { value: 2, label: t("合资") },
+            ...((creating && org === "LN") || transfer ? [{ value: 3, label: t("转入") }] : []),
           ]}
         />
       </Form.Item>
@@ -109,6 +119,8 @@ export function PoolOperatingFields({ maxHashrate }: { maxHashrate?: number }) {
 export default function EditForm({ initialValues, onFormInstanceReady }: EditFormProps) {
   const [form] = Form.useForm<MiningPool>();
   const poolType = useSettingsStore((state) => state.poolType);
+  const owner = Form.useWatch("owner_type", form);
+  const venue = Form.useWatch("venue_id", form);
   const { data: venueList } = useVenueList(poolType);
 
   useEffect(() => {
@@ -156,7 +168,7 @@ export default function EditForm({ initialValues, onFormInstanceReady }: EditFor
           >
             <Input disabled suffix={<LockOutlined aria-hidden />} />
           </Form.Item>
-          <PoolAccountFields />
+          <PoolAccountFields creating />
         </div>
       </FormSection>
 
@@ -180,6 +192,11 @@ export default function EditForm({ initialValues, onFormInstanceReady }: EditFor
         </Form.Item>
       </FormSection>
 
+      {poolType === "LN" && owner === 3 && (
+        <FormSection title={t("转入关系")} icon={<ApartmentOutlined />}>
+          <TransferFields venueId={venue} key={venue} />
+        </FormSection>
+      )}
       <FormSection title={t("运行设置")} icon={<ControlOutlined />}>
         <PoolOperatingFields />
       </FormSection>

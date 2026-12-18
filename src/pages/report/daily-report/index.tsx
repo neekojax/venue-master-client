@@ -54,6 +54,7 @@ interface DataType {
   failureRate24h: number;
   failureRateT2: number;
   failureRateT3: number;
+  transferIncomplete?: boolean;
   powerImpact: number;
   impactRatio: number;
   outputImpact: number;
@@ -404,12 +405,16 @@ const App: React.FC = () => {
       width: 210,
       align: "left",
       render: (_value, record) =>
-        renderOverclockMetric(
-          record.effectiveRate24h,
-          record.overclockEffectiveRate24h,
-          record.isOverclocked,
-          2,
-          "%",
+        record.transferIncomplete ? (
+          <span className="text-amber-700">{t("数据不完整")}</span>
+        ) : (
+          renderOverclockMetric(
+            record.effectiveRate24h,
+            record.overclockEffectiveRate24h,
+            record.isOverclocked,
+            2,
+            "%",
+          )
         ),
       sorter: (a, b) => a.effectiveRate24h - b.effectiveRate24h,
     },
@@ -671,7 +676,7 @@ const App: React.FC = () => {
       key: "powerImpact",
       width: 130,
       align: "left",
-      render: (value) => value.toFixed(6),
+      render: (value, row) => (row.transferIncomplete ? "—" : value.toFixed(6)),
       sorter: (a, b) => a.powerImpact - b.powerImpact,
     },
     {
@@ -680,7 +685,7 @@ const App: React.FC = () => {
       key: "impactRatio",
       width: 160,
       align: "left",
-      render: (value) => `${value.toFixed(2)}%`,
+      render: (value, row) => (row.transferIncomplete ? "—" : `${value.toFixed(2)}%`),
       sorter: (a, b) => a.impactRatio - b.impactRatio,
     },
     {
@@ -689,7 +694,7 @@ const App: React.FC = () => {
       key: "outputImpact",
       width: 145,
       align: "left",
-      render: (value) => value.toFixed(8),
+      render: (value, row) => (row.transferIncomplete ? "—" : value.toFixed(8)),
       sorter: (a, b) => a.outputImpact - b.outputImpact,
     },
     {
@@ -769,6 +774,7 @@ const App: React.FC = () => {
               failureRate24h: venue.failureRate24h || 0,
               failureRateT2: venue.failureRateT2 || 0,
               failureRateT3: venue.failureRateT3 || 0,
+              transferIncomplete: venue.transferIncomplete,
               powerImpact: venue.powerImpact || 0,
               impactRatio: venue.impactRatio || 0, // 转换为小数形式
               outputImpact: venue.outputImpact || 0,
@@ -887,13 +893,13 @@ const App: React.FC = () => {
         : item.theoreticalPower
       ).toFixed(6),
       "24小时算力（E）": formatSettlementAmount(item.power24h.toFixed(8)),
-      "24小时有效率": item.effectiveRate24h.toFixed(2) + "%",
+      "24小时有效率": item.transferIncomplete ? "—" : item.effectiveRate24h.toFixed(2) + "%",
       变频24小时有效率:
         (item.isOverclocked === 1 ? item.overclockEffectiveRate24h : item.effectiveRate24h).toFixed(2) + "%",
       // "T-2日有效率": item.effectiveRateT2.toFixed(2) + "%",
       // "T-3日有效率": item.effectiveRateT3.toFixed(2) + "%",
       托管台数: item.totalMachines.toLocaleString(),
-      在架有效率: item.effectiveRate24h.toFixed(2) + "%",
+      在架有效率: item.transferIncomplete ? "—" : item.effectiveRate24h.toFixed(2) + "%",
       "在架算力(E)": (
         ((item.totalMachines - item.totalFailuresT1 - item.impactMachine) * item.theoreticalPower) /
         item.totalMachines
@@ -917,9 +923,9 @@ const App: React.FC = () => {
         ? item.pendingRepairT2.toLocaleString()
         : item.pendingRepair.toLocaleString(),
       待修情况: `${((Number(item.pendingRepair) / item.totalMachines) * 100).toFixed(2)}%`,
-      "影响算力（E）": item.powerImpact.toFixed(8),
-      影响占比: item.impactRatio.toFixed(2) + "%",
-      "影响产出（BTC）": item.outputImpact.toFixed(8),
+      "影响算力（E）": item.transferIncomplete ? "—" : item.powerImpact.toFixed(8),
+      影响占比: item.transferIncomplete ? "—" : item.impactRatio.toFixed(2) + "%",
+      "影响产出（BTC）": item.transferIncomplete ? "—" : item.outputImpact.toFixed(8),
       限电影响: item.limitImpactRate + "%",
       高温影响: item.highTemperatureRate + "%",
       限电算力: ((item.theoreticalPower * 1e6 * item.limitImpactRate) / 100).toFixed(2) + "Th/s", //record.theoreticalPower * 1e6 * value / 100
@@ -974,6 +980,11 @@ const App: React.FC = () => {
   return (
     <div className="min-h-screen">
       <div className="mx-auto">
+        {data.some((row) => row.transferIncomplete) && (
+          <div className="mb-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            {t("关联账户缺少结算或理论算力，汇总仅反映已收到的数据，暂不计算缺失部分的影响。")}
+          </div>
+        )}
         <div className="mb-6">
           <div className="flex items-center justify-between mb-6">
             <h1 className="text-2xl font-bold text-gray-800">

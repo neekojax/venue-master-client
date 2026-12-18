@@ -18,6 +18,7 @@ import { t } from "@/locales";
 import { getLast10DaysDailyStat, getLast10Event } from "@/pages/venue/api.tsx";
 
 interface SubAccountStat {
+  owner_type?: number;
   pool_name: string;
   btcOutput24h: number;
   theoreticalPower: number;
@@ -97,7 +98,21 @@ const BusinessReport: React.FC<BusinessReportProps> = ({
 
   // 子账户统计表格列配置
   const subAccountColumns: ColumnsType<SubAccountStat> = [
-    { title: t("矿池名称"), dataIndex: "pool_name", key: "pool_name", fixed: "left", width: 120 },
+    {
+      title: t("矿池名称"),
+      dataIndex: "pool_name",
+      key: "pool_name",
+      fixed: "left",
+      width: 160,
+      render: (value, r) =>
+        r.owner_type === 3 ? (
+          <span title={t("借用值，不重复计入汇总")}>
+            {value} · {t("转入")}
+          </span>
+        ) : (
+          value
+        ),
+    },
     {
       title: t("24小时产出(BTC)"),
       dataIndex: "btcOutput24h",
@@ -465,7 +480,24 @@ const BusinessReport: React.FC<BusinessReportProps> = ({
                 <div style={{ margin: 0 }}>
                   <h4 style={{ marginBottom: 16 }}>{t("子账户统计详情")}</h4>
                   <Table<SubAccountStat>
-                    columns={subAccountColumns}
+                    columns={subAccountColumns.map((c) =>
+                      "dataIndex" in c &&
+                      [
+                        "onlineRatio",
+                        "totalFailures",
+                        "totalFailuresRate",
+                        "failures24h",
+                        "failureRate24h",
+                        "limitImpactRate",
+                        "highTemperatureRate",
+                      ].includes(String(c.dataIndex))
+                        ? {
+                            ...c,
+                            render: (v: unknown, r: SubAccountStat, i: number) =>
+                              r.owner_type === 3 ? "—" : c.render ? c.render(v, r, i) : String(v),
+                          }
+                        : c,
+                    )}
                     dataSource={record.subAccountStats}
                     pagination={false}
                     scroll={{ x: 1500 }}

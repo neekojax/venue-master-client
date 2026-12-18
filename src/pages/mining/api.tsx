@@ -29,6 +29,20 @@ export const fetchMiningPoolList = async (poolType: string, poolCategory: string
   return await fetchGet(`miningPool/listBtcMiningPool/${poolType}/${poolCategory}`);
 };
 
+export const fetchTransfers = (id: number) => fetchGet(`pool/record/list/${id}`, { kind: "transfer" });
+
+export const submitTransfer = (input: {
+  id?: number;
+  target_pool_id: number;
+  source_pool_id: number;
+  transfer_ratio: number;
+  start_time: string;
+  end_time?: string;
+  remark?: string;
+}) => fetchPost(`pool/record/${input.id ? "update" : "create"}?kind=transfer`, input);
+
+export const removeTransfer = (id: number) => fetchDelete(`pool/record/delete/${id}?kind=transfer`);
+
 export const submitMiningPoolNew = async (data: MiningPool) => {
   return await fetchPost("miningPool/createBtcMiningPool", data);
 };

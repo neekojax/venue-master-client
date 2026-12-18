@@ -1,5 +1,5 @@
-import { ROUTE_PATHS } from "@/constants/common";
 import { enumValueLabel, reviewObjectNames } from "./field-values";
+import { ROUTE_PATHS } from "@/constants/common";
 
 export { operationName, statuses } from "./field-values";
 
@@ -55,6 +55,11 @@ export const fieldNames: Record<string, string> = {
   pool_type: "账户组织",
   pool_category: "矿池类别",
   owner_type: "账户归属",
+  source_pool_id: "来源账户 ID",
+  target_pool_id: "转入账户 ID",
+  transfer_ratio: "转入比例（%）",
+  source_name: "来源账户",
+  target_name: "转入账户",
   site_id: "资产场地 ID",
   theoretical_hashrate: "理论算力",
   hosted_machine: "托管台数",
@@ -321,7 +326,7 @@ export function relatedPage(
   if (!Object.keys(current).length) current = first(sourceBefore(row));
   if (kind === "venue") return { path: ROUTE_PATHS.venueSetting, label: "查看场地列表" };
   if (kind === "pool-change" || kind === "asset-pool-record") {
-    const pool = Number(current.pool_id);
+    const pool = Number(current.target_pool_id ?? current.pool_id);
     const venue = Number(current.venue_id);
     if (pool > 0 && venue > 0) {
       return { path: ROUTE_PATHS.miningDetail(venue, pool), label: "查看关联子账户" };
