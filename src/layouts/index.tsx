@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMediaQuery } from "react-responsive";
-import { matchPath, useLocation } from "react-router-dom";
+import { Link, matchPath, Outlet, useLocation } from "react-router-dom";
 import { MenuFoldOutlined, MenuUnfoldOutlined } from "@ant-design/icons";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button, Flex, Layout, Result, Spin } from "antd";
 import { AppHelmet } from "@/components/helmet";
 import LanguageSwitch from "@/components/language-switch";
@@ -10,6 +11,8 @@ import Content from "./components/main-content";
 import NetworkEfficiencyCard from "./components/NetworkEfficiencyCard.tsx";
 import SiderBar from "./components/sider-bar";
 import UserAvatar from "./components/user-avatar";
+import { ROUTE_PATHS } from "@/constants/common";
+import { organizationPermissionQuery } from "@/hooks/use-organization-permissions";
 import useAuthRedirect from "@/hooks/useAuthRedirect.ts";
 import { setCollapsed, useSelector, useSettingsStore } from "@/stores";
 import { setPoolType } from "@/stores"; // 引入自定义选择器
@@ -17,7 +20,7 @@ import { setPoolType } from "@/stores"; // 引入自定义选择器
 import PoolTypeSelect from "@/layouts/components/pool-type-select.tsx";
 import { t } from "@/locales";
 import { LegacyReviewLink, ReviewBell } from "@/pages/reviews/notification-bell";
-import { checkPermission } from "@/service/api/auth";
+import { CoolingLoading } from "@/pages/venue/water-cooling/CoolingLoading";
 
 export default function MainLayout() {
   useAuthRedirect();
@@ -30,7 +33,8 @@ export default function MainLayout() {
   const location = useLocation();
   const actor = localStorage.getItem("user_id") ?? "";
   const notificationScope = actor + "|" + poolType;
-  const scopeKey = poolType + "|" + location.pathname;
+  const scopeKey = notificationScope + "|" + location.pathname;
+  const queryClient = useQueryClient();
   const [gate, setGate] = useState({ scope: "", allowed: false });
   useEffect(() => {
     if (isMobile) {
@@ -68,7 +72,12 @@ export default function MainLayout() {
     let active = true;
     const verify = async () => {
       try {
-        const res = await checkPermission();
+        // Always verify the route on entry. The page permission hook can then
+        // consume this exact authorization response for the same user and domain.
+        const res = await queryClient.fetchQuery({
+          ...organizationPermissionQuery(poolType, actor || null),
+          staleTime: 0,
+        });
         if (!active) return;
         const data = res?.data ?? {};
         const domainMap = (data as any)?.domains;
@@ -151,7 +160,32 @@ export default function MainLayout() {
     return () => {
       active = false;
     };
-  }, [location.pathname, poolType]); // 路径变化触发
+  }, [actor, location.pathname, poolType, queryClient, scopeKey]); // 路径变化触发
+
+  // Keep the same login and page-permission checks for the standalone monitor.
+  if (matchPath(ROUTE_PATHS.waterCooling, location.pathname)) {
+    return (
+      <>
+        <AppHelmet />
+        {gate.scope !== scopeKey ? (
+          <CoolingLoading />
+        ) : gate.allowed ? (
+          <Outlet key={poolType} />
+        ) : (
+          <Result
+            status="403"
+            title="无权访问此页面"
+            subTitle="请检查当前组织和岗位授权。"
+            extra={
+              <Link to={ROUTE_PATHS.landing} replace>
+                {t("返回运营系统")}
+              </Link>
+            }
+          />
+        )}
+      </>
+    );
+  }
 
   return (
     <>

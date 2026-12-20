@@ -4,13 +4,16 @@ import { useSelector, useSettingsStore } from "@/stores";
 
 import { checkPermission } from "@/service/api/auth";
 
+const noPermissions: string[] = [];
+
+export function organizationPermissionQuery(poolType: string, actor = localStorage.getItem("user_id")) {
+  return { queryKey: ["organization-permissions", actor, poolType], queryFn: checkPermission };
+}
+
 export function useOrganizationPermissions() {
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
-  const { data, isPending, error, refetch } = useQuery({
-    queryKey: ["organization-permissions", localStorage.getItem("user_id"), poolType],
-    queryFn: checkPermission,
-  });
-  const keys: string[] = data?.data?.domains?.[poolType] ?? [];
+  const { data, isPending, error, refetch } = useQuery(organizationPermissionQuery(poolType));
+  const keys: string[] = data?.data?.domains?.[poolType] ?? noPermissions;
   const allows = useCallback((key: string) => keys.includes("system:all") || keys.includes(key), [keys]);
   return {
     organization: poolType,

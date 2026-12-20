@@ -4,6 +4,13 @@ import { ROUTE_PATHS } from "@/constants/common";
 
 import { t } from "@/locales";
 
+export const waterCoolingRoute: RouteObject = {
+  path: ROUTE_PATHS.waterCooling,
+  lazy: async () => ({ Component: (await import("@/pages/venue/water-cooling")).default }),
+  HydrateFallback: ProgressBar,
+  handle: { title: t("水冷监控") },
+};
+
 export const venueRoute: RouteObject = {
   path: ROUTE_PATHS.venue,
   lazy: async () => ({

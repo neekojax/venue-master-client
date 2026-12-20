@@ -40,6 +40,7 @@ export const ROUTE_PATHS = {
   venue: "/venue",
   miningSiteData: "/venue/running-kpi",
   venueEnvironment: "/venue/environment",
+  waterCooling: "/venue/water-cooling",
   venueEnvironmentHistory: (venueId: string | number) => `/venue/environment/history/${venueId}`,
   venueWeather: "/venue/weather",
   venueBill: "/venue/bill",

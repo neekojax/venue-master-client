@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { FaRegChartBar } from "react-icons/fa";
 import { MdMonitorHeart } from "react-icons/md";
 import { SiNginxproxymanager } from "react-icons/si";
@@ -15,7 +15,7 @@ import {
   UserSwitchOutlined,
 } from "@ant-design/icons"; //<RadiusSettingOutlined />
 import { Layout, Menu, type MenuProps, Tooltip } from "antd";
-import { FileText, ShieldCheck, Wrench } from "lucide-react";
+import { FileText, ShieldCheck, Waves, Wrench } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 import logo from "../../../public/logo_middle.png";
 import { ROUTE_PATHS } from "@/constants/common";
@@ -54,6 +54,7 @@ const SiderItems = (
   authzPermissions: string,
   showNDPoolType: string,
   canOpenUserManagement: boolean,
+  canOpenCooling: boolean,
 ) => {
   const roleIds = permissionIds
     .split(",")
@@ -133,6 +134,12 @@ const SiderItems = (
           label: t("资产变更历史", { context: "nav", defaultValue: "资产历史" }),
         },
       ],
+    },
+    {
+      key: ROUTE_PATHS.waterCooling,
+      icon: <Waves className="sidebar-tool-icon" size={18} />,
+      label: t("水冷监控", { context: "nav" }),
+      hidden: !canOpenCooling || hasPermission(ROUTE_PATHS.waterCooling),
     },
     {
       icon: <SiNginxproxymanager />,
@@ -297,10 +304,7 @@ export default function SiderBar() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const firstRenderRef = useRef(true);
-
-  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
-  const [openKeys, setOpenKeys] = useState<string[]>([]);
+  const [openKeys, setOpenKeys] = useState<string[]>();
   const [permissionIds, setPermissionIds] = useState<string>(localStorage.getItem("permission_ids") || "");
   const [permissionRoutes, setPermissionRoutes] = useState<string>(
     localStorage.getItem("permission_routes") || "",
@@ -316,6 +320,7 @@ export default function SiderBar() {
 
   const isAuthzCenter = location.pathname === ROUTE_PATHS.rbacCenter;
   const { allows } = useOrganizationPermissions();
+  const canOpenCooling = showNDPoolType === "LN" && allows("venue-environment:read");
   const managementMode = userManagementMode(allows);
   const authzTab = adminSection(new URLSearchParams(location.search).get("tab"));
 
@@ -333,7 +338,7 @@ export default function SiderBar() {
         ]
       : []),
   ];
-  const itemList: any = isAuthzCenter
+  const itemList: MenuProps["items"] = isAuthzCenter
     ? authzItems
     : SiderItems(
         permissionIds,
@@ -341,6 +346,7 @@ export default function SiderBar() {
         authzPermissions,
         showNDPoolType,
         managementMode !== "none",
+        canOpenCooling,
       );
 
   useEffect(() => {
@@ -366,17 +372,7 @@ export default function SiderBar() {
     };
   }, []);
 
-  useEffect(() => {
-    if (location.pathname === "/" || isAuthzCenter) return;
-    const { selectedKeys, openKeys } = findSelectedKeys(itemList, location.pathname);
-    setSelectedKeys(selectedKeys);
-    // 首次渲染时，设置默认值
-    if (firstRenderRef.current) {
-      setOpenKeys(openKeys);
-    }
-    // 将首次渲染标记设置为false
-    firstRenderRef.current = false;
-  }, [location.pathname, permissionIds, permissionRoutes, authzPermissions, isAuthzCenter]);
+  const { selectedKeys, openKeys: selectedParents } = findSelectedKeys(itemList, location.pathname);
 
   return (
     <Layout.Sider
@@ -417,10 +413,7 @@ export default function SiderBar() {
         mode="inline"
         items={itemList}
         selectedKeys={isAuthzCenter ? [authzTab] : selectedKeys}
-        onSelect={({ selectedKeys }) => {
-          setSelectedKeys(selectedKeys);
-        }}
-        openKeys={openKeys}
+        openKeys={openKeys ?? selectedParents}
         onOpenChange={setOpenKeys}
         className="!border-e-0"
         onClick={({ key }) => {
@@ -432,9 +425,11 @@ export default function SiderBar() {
           if (typeof key === "string" && key.startsWith("/") && key !== location.pathname) {
             navigate(
               key,
-              key === ROUTE_PATHS.rbacCenter
-                ? { state: { authzReturnTo: location.pathname + location.search } }
-                : undefined,
+              key === ROUTE_PATHS.waterCooling
+                ? { state: { coolingReturnTo: location.pathname + location.search + location.hash } }
+                : key === ROUTE_PATHS.rbacCenter
+                  ? { state: { authzReturnTo: location.pathname + location.search } }
+                  : undefined,
             );
           }
         }}

@@ -1,4 +1,3 @@
-import { auditNavigation, enterAuditPage } from "@/helper/auditAction";
 import { createBrowserRouter, Navigate, type RouteObject } from "react-router-dom";
 import { ProgressBar } from "@/components/progress-bar";
 import { baseRoute } from "./modules/base";
@@ -18,8 +17,9 @@ import { rbacCenterRoute } from "@/router/modules/rbac-center.tsx";
 import { recentSubAccountStatusRoute } from "@/router/modules/recent-sub-account-status.tsx";
 import { reportRoute } from "@/router/modules/report.tsx";
 import { utilityRoute } from "@/router/modules/utility.tsx";
-import { venueRoute } from "@/router/modules/venue.tsx";
+import { venueRoute, waterCoolingRoute } from "@/router/modules/venue.tsx";
 
+import { auditNavigation, enterAuditPage } from "@/helper/auditAction";
 import RouteErrorPage from "@/pages/not-found/errorElement";
 
 const routes: RouteObject[] = [
@@ -45,6 +45,7 @@ const routes: RouteObject[] = [
       },
       userRoute,
       miningRoute,
+      waterCoolingRoute,
       landingRoute,
       dashboardRoute,
       venueRoute,
@@ -99,8 +100,10 @@ function observeLocation(state: typeof router.state) {
     return route.path.startsWith("/") ? route.path : parent.replace(/\/$/, "") + "/" + route.path;
   }, "/");
   const { location } = state;
-  const queryChange = state.historyAction !== "POP" &&
-    previousLocation.pathname === location.pathname && previousLocation.search !== location.search;
+  const queryChange =
+    state.historyAction !== "POP" &&
+    previousLocation.pathname === location.pathname &&
+    previousLocation.search !== location.search;
   previousLocation = location;
   auditNavigation(location.key, template, location.search, queryChange);
 }

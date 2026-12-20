@@ -137,7 +137,10 @@ axiosInstance.interceptors.response.use(
 
     // 处理错误消息
     const errorMessage = getErrorMessage(response);
-    return Promise.reject(new Error(errorMessage)); // 抛出错误
+    // Preserve only the transport classification. Never propagate request headers or credentials.
+    return Promise.reject(
+      Object.assign(new Error(errorMessage), { status: response?.status, code: error.code }),
+    );
   },
 );
 
