@@ -50,6 +50,7 @@ export function AccountName({
   venueId,
   accountId,
   rules,
+  layout,
   children,
 }: {
   name: string;
@@ -57,8 +58,10 @@ export function AccountName({
   venueId: number;
   accountId?: number;
   rules?: TransferRule[];
+  layout?: "plain" | "withTransfers";
   children?: ReactNode;
 }) {
+  const compact = layout !== undefined;
   const relation = rules?.length ? (
     <TransferFlow venueId={venueId} incoming={ownerType === 3} rules={rules} />
   ) : (
@@ -74,8 +77,14 @@ export function AccountName({
           : { label: t("合资"), color: "#C47B16", background: "#FFF7E6", borderColor: "#FFD49F" };
 
   return (
-    <div className="flex w-full min-w-0 items-center gap-2">
-      <div className={`flex min-w-0 items-center gap-1 ${relation ? "w-[160px] shrink-0" : "max-w-full"}`}>
+    <div className={`flex w-full min-w-0 items-center ${compact ? "gap-1.5" : "gap-2"}`}>
+      <div
+        className={
+          compact
+            ? `grid shrink-0 grid-cols-[minmax(0,1fr)_20px_auto] items-center gap-x-1 [&>button]:!size-5 [&>button]:!text-slate-500 ${layout === "withTransfers" ? "w-[148px]" : "w-full"}`
+            : `flex min-w-0 items-center gap-1 ${relation ? "w-[160px] shrink-0" : "max-w-full"}`
+        }
+      >
         <Tooltip title={name} placement="topLeft">
           {venueId > 0 && accountId ? (
             <Link to={ROUTE_PATHS.miningDetail(venueId, accountId)} className={`flex-1 ${accountLinkClass}`}>
@@ -90,6 +99,7 @@ export function AccountName({
           className="shrink-0"
           style={{
             marginInlineEnd: 0,
+            ...(compact && { paddingInline: 5, lineHeight: "18px" }),
             color: ownerMeta.color,
             background: ownerMeta.background,
             borderColor: ownerMeta.borderColor,

@@ -14,6 +14,7 @@ export function TransferDirection({
   venueId,
   peerId,
   ratio,
+  compact = false,
   tooltip,
 }: {
   incoming: boolean;
@@ -21,14 +22,22 @@ export function TransferDirection({
   venueId: number;
   peerId?: number;
   ratio: number;
+  compact?: boolean;
   tooltip: ReactNode;
 }) {
   const colors = incoming ? transferColors : customerColors;
   return (
     <Tooltip title={tooltip}>
-      <div className="flex items-center gap-1.5 whitespace-nowrap text-xs" style={{ color: colors.color }}>
+      <div
+        className={`items-center whitespace-nowrap text-xs ${
+          compact ? "grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-1" : "flex gap-1.5"
+        }`}
+        style={{ color: colors.color }}
+      >
         <span
-          className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 font-medium leading-none"
+          className={`inline-flex shrink-0 items-center rounded-md py-1 font-medium leading-none ${
+            compact ? "gap-0.5 px-1" : "gap-1 px-1.5"
+          }`}
           style={{ background: colors.background }}
         >
           {incoming && <ArrowLeftOutlined aria-hidden />}
@@ -59,10 +68,11 @@ export function TransferFlow({
 }) {
   if (!rules?.length) return null;
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
       {rules.map((rule) => (
         <TransferDirection
           key={rule.id}
+          compact
           incoming={incoming}
           venueId={venueId}
           peer={incoming ? rule.source_name : rule.target_name}

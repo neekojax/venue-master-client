@@ -43,7 +43,7 @@ import EditTable from "@/components/edit-table";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import { AccountName, NameCopyButton } from "../components/account-name";
 import { TransferFields } from "../components/transfer";
-import { displayOwnerType, spanVenueRows, venueCell } from "../components/transfer-rows";
+import { displayOwnerType, transferPage, venueCell } from "../components/transfer-rows";
 import { accountNotices, AccountReviewCell } from "./pending-account";
 import { ROUTE_PATHS } from "@/constants/common";
 import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
@@ -821,10 +821,11 @@ function OrganizationAccounts({ poolType }: { poolType: string }) {
         title: headerTitle(t("子账户")),
         dataIndex: "pool_name",
         key: "pool_name",
-        width: showTransfers ? 356 : 200,
-        className: showTransfers ? "!px-2" : undefined,
+        width: showTransfers ? 336 : 200,
+        className: "!px-2",
         render: (text: string, record: MiningPoolTableRow) => (
           <AccountName
+            layout={showTransfers ? "withTransfers" : "plain"}
             name={text}
             ownerType={displayOwnerType(record)}
             venueId={record.venue_id}
@@ -874,7 +875,9 @@ function OrganizationAccounts({ poolType }: { poolType: string }) {
           <span
             style={{ cursor: "pointer" }}
             onClick={() => {
-              setHashrateSortOrder((prev) => (prev === "ascend" ? "descend" : "ascend"));
+              setHashrateSortOrder((prev) =>
+                prev === "ascend" ? "descend" : prev === "descend" ? null : "ascend",
+              );
             }}
           >
             <span>{t("理论算力(PH/s)")}</span>
@@ -1549,7 +1552,11 @@ function OrganizationAccounts({ poolType }: { poolType: string }) {
         ) : (
           <EditTable
             tableData={filteredData}
-            preparePageRows={spanVenueRows}
+            paginateRows={
+              showTransfers
+                ? (rows, current, size) => transferPage(rows, current, size, !!hashrateSortOrder)
+                : undefined
+            }
             setTableData={setTableData}
             columns={accountColumns}
             components={{ header: { cell: ResizableHeaderCell } }}

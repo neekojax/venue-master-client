@@ -9,7 +9,15 @@ import { t } from "@/locales";
 
 type EditTableProps = {
   tableData: any[];
-  preparePageRows?: (rows: any[]) => any[];
+  paginateRows?: (
+    rows: any[],
+    current: number,
+    pageSize: number,
+  ) => {
+    rows: any[];
+    current: number;
+    paginationTotal: number;
+  };
   setTableData: React.Dispatch<React.SetStateAction<any[]>>;
   columns: any;
   components?: any;
@@ -23,7 +31,7 @@ type EditTableProps = {
 
 export default function EditTable({
   tableData,
-  preparePageRows,
+  paginateRows,
   columns,
   components,
   handleDelete,
@@ -33,13 +41,13 @@ export default function EditTable({
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  useEffect(() => {
-    const totalPages = Math.max(1, Math.ceil(tableData.length / pageSize));
+  const page = paginateRows?.(tableData, currentPage, pageSize);
+  const total = page?.paginationTotal ?? tableData.length;
+  const current = page?.current ?? Math.min(currentPage, Math.max(1, Math.ceil(total / pageSize)));
 
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, pageSize, tableData.length]);
+  useEffect(() => {
+    if (currentPage !== current) setCurrentPage(current);
+  }, [currentPage, current]);
 
   // 渲染操作列的函数
   const renderActions = (record: { key: number }, action: { startEditable: (arg0: any) => void }) => [
@@ -62,8 +70,7 @@ export default function EditTable({
   ];
 
   // 计算当前页的数据
-  const page = tableData.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  const paginatedData = preparePageRows ? preparePageRows(page) : page;
+  const paginatedData = page?.rows ?? tableData.slice((current - 1) * pageSize, current * pageSize);
 
   const validateFields = (data: any) => {
     return Object.values(data).every((value) => value !== null && value !== undefined && value !== "");
@@ -136,9 +143,9 @@ export default function EditTable({
       {/* 分页组件 */}
       <div style={{ display: "flex", justifyContent: "center", marginTop: 16 }}>
         <Pagination
-          current={currentPage}
+          current={current}
           pageSize={pageSize}
-          total={tableData.length} // 总数据量
+          total={total}
           onChange={(page, pageSize) => {
             setCurrentPage(page);
             setPageSize(pageSize); // 更新每页大小

@@ -6,7 +6,7 @@ import { Button, Col, Input, Radio, Row, Select, Spin, Switch, Table, Tag, Toolt
 // import EditTable from "@/components/edit-table";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import { AccountName } from "../components/account-name";
-import { displayOwnerType } from "../components/transfer-rows";
+import { displayOwnerType, transferPage, venueCell } from "../components/transfer-rows";
 import type { TransferRule } from "../type";
 import { ROUTE_PATHS } from "@/constants/common";
 import useAuthRedirect from "@/hooks/useAuthRedirect.ts";
@@ -46,6 +46,9 @@ function OrganizationHashRate({ poolType }: { poolType: string }) {
   const { data: hashData, isLoading: isLoadingPools } = useMiningHashRateList(poolType, poolCategory);
 
   const [columns, setColumns] = useState<any>([]);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [sort, setSort] = useState<{ key: string; order: "ascend" | "descend" } | null>(null);
   const [venueNameColumnWidth, setVenueNameColumnWidth] = useState<number>(() => {
     const storedWidth = localStorage.getItem("mining-hash-venue-name-column-width");
     return storedWidth ? Number(storedWidth) || 160 : 160;
@@ -172,6 +175,23 @@ function OrganizationHashRate({ poolType }: { poolType: string }) {
     });
 
   const showTransfers = filteredData.some((row: HashAccount) => row.transfers?.length);
+  // 在分页前对完整列表排序，表格只展示排序状态，避免二次排序拆散转入组。
+  const compare = sort && columns.find((column: any) => column.key === sort.key)?.sorter;
+  if (compare)
+    filteredData.sort(
+      (a: HashAccount, b: HashAccount) => (sort?.order === "descend" ? -1 : 1) * compare(a, b),
+    );
+  const displayColumns = columns.map((column: any) =>
+    column.sorter
+      ? { ...column, sorter: true, sortOrder: sort?.key === column.key ? sort?.order : null }
+      : column,
+  );
+  const page = showTransfers ? transferPage(filteredData, currentPage, pageSize, !!sort) : undefined;
+  const current =
+    page?.current ?? Math.min(currentPage, Math.max(1, Math.ceil(filteredData.length / pageSize)));
+  useEffect(() => {
+    if (currentPage !== current) setCurrentPage(current);
+  }, [currentPage, current]);
 
   // 表头定义
   useEffect(() => {
@@ -197,6 +217,7 @@ function OrganizationHashRate({ poolType }: { poolType: string }) {
         title: t("场地"),
         dataIndex: "venue_name",
         key: "venue_name",
+        onCell: venueCell,
         width: venueNameColumnWidth,
         onHeaderCell: () =>
           ({
@@ -290,10 +311,11 @@ function OrganizationHashRate({ poolType }: { poolType: string }) {
         dataIndex: "pool_name",
         key: "pool_name",
         responsive: ["xs", "sm", "md"], // 适配所有屏幕
-        width: showTransfers ? 356 : 200,
-        className: showTransfers ? "!px-2" : undefined,
+        width: showTransfers ? 336 : 200,
+        className: "!px-2",
         render: (text: string, record: HashAccount) => (
           <AccountName
+            layout={showTransfers ? "withTransfers" : "plain"}
             name={text}
             ownerType={Number(record.owner_type ?? 2)}
             venueId={record.venue_id}
@@ -596,9 +618,10 @@ function OrganizationHashRate({ poolType }: { poolType: string }) {
               position: ["bottomCenter"],
               showSizeChanger: true,
               pageSizeOptions: ["10", "20", "30", "50"],
-              defaultPageSize: 10,
-              showTotal: (total) => t("共 {{total}} 条", { total: total }),
-              total: filteredData?.length,
+              current,
+              pageSize,
+              showTotal: () => t("共 {{total}} 条", { total: filteredData.length }),
+              total: page?.paginationTotal ?? filteredData.length,
               onChange: () => {
                 const tableBody = document.querySelector(".ant-table-body");
                 if (tableBody) {
@@ -606,9 +629,17 @@ function OrganizationHashRate({ poolType }: { poolType: string }) {
                 }
               },
             }}
+            onChange={(pagination, _filters, sorter, extra) => {
+              setPageSize(pagination.pageSize ?? 10);
+              setCurrentPage(extra.action === "sort" ? 1 : (pagination.current ?? 1));
+              if (extra.action === "sort") {
+                const active = Array.isArray(sorter) ? sorter[0] : sorter;
+                setSort(active?.order ? { key: String(active.columnKey), order: active.order } : null);
+              }
+            }}
             rowKey={(record: any) => record.key}
-            columns={columns}
-            dataSource={filteredData}
+            columns={displayColumns}
+            dataSource={page?.rows ?? filteredData}
             scroll={{ x: "max-content" }}
             style={{ marginTop: "15px", width: "100%" }}
           />
