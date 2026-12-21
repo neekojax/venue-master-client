@@ -34,10 +34,21 @@ const dateProps = {
   normalize: (v: Dayjs | null) => v?.format("YYYY-MM-DD") ?? "",
 };
 
-export function TransferFields({ venueId, locked = false }: { venueId?: number; locked?: boolean }) {
-  const { data, isLoading } = useMiningPoolList("LN", "主矿池");
+export function TransferFields({
+  organization,
+  venueId,
+  locked = false,
+}: {
+  organization: string;
+  venueId?: number;
+  locked?: boolean;
+}) {
+  const { data, isLoading } = useMiningPoolList(organization, "主矿池");
   const pools: MiningPool[] = data?.data ?? [];
-  const sources = pools.filter((p) => Number(p.venue_id) === Number(venueId) && Number(p.owner_type) === 1);
+  const sources = pools.filter(
+    (p) =>
+      p.pool_type === organization && Number(p.venue_id) === Number(venueId) && Number(p.owner_type) === 1,
+  );
   return (
     <>
       <div className="record-form-grid">
@@ -101,12 +112,12 @@ export function TransferHistory({ account }: { account: MiningPool }) {
   const openReview = useOpenReview();
   const pending = usePendingSubmissions({
     module: "pool-change",
-    organization: "LN",
+    organization: account.pool_type,
     poolId: String(id),
     enabled: manage,
   });
   const { data, isLoading, error } = useQuery({
-    queryKey: ["transfer-records", id],
+    queryKey: ["transfer-records", account.pool_type, id],
     queryFn: () => fetchTransfers(id),
   });
   const records: TransferRule[] = data?.data ?? [];
@@ -184,7 +195,11 @@ export function TransferHistory({ account }: { account: MiningPool }) {
               showIcon
               message={t("待审核") + " · " + operationName(r.operation)}
               action={
-                <Button type="link" size="small" onClick={() => openReview(r.id, "LN", "history")}>
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() => openReview(r.id, account.pool_type, "history")}
+                >
                   #{r.id}
                 </Button>
               }
@@ -253,7 +268,7 @@ export function TransferHistory({ account }: { account: MiningPool }) {
               message={t("已有长期有效记录，请先调整原记录的结束日期，审核生效后再新增。")}
             />
           )}
-          <TransferFields venueId={account.venue_id} locked={!!editing} />
+          <TransferFields organization={account.pool_type} venueId={account.venue_id} locked={!!editing} />
           <Form.Item name="remark" label={t("备注")}>
             <Input.TextArea maxLength={500} rows={2} />
           </Form.Item>

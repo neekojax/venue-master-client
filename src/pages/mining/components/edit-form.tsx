@@ -42,7 +42,6 @@ export function PoolAccountFields({
   creating?: boolean;
   transfer?: boolean;
 }) {
-  const org = useSettingsStore((state) => state.poolType);
   return (
     <>
       <Form.Item
@@ -66,7 +65,7 @@ export function PoolAccountFields({
             { value: 0, label: t("自营") },
             { value: 1, label: t("客户") },
             { value: 2, label: t("合资") },
-            ...((creating && org === "LN") || transfer ? [{ value: 3, label: t("转入") }] : []),
+            ...(creating || transfer ? [{ value: 3, label: t("转入") }] : []),
           ]}
         />
       </Form.Item>
@@ -192,9 +191,9 @@ export default function EditForm({ initialValues, onFormInstanceReady }: EditFor
         </Form.Item>
       </FormSection>
 
-      {poolType === "LN" && owner === 3 && (
+      {owner === 3 && (
         <FormSection title={t("转入关系")} icon={<ApartmentOutlined />}>
-          <TransferFields venueId={venue} key={venue} />
+          <TransferFields organization={poolType} venueId={venue} key={venue} />
         </FormSection>
       )}
       <FormSection title={t("运行设置")} icon={<ControlOutlined />}>

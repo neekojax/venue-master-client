@@ -399,7 +399,7 @@ const App: React.FC = () => {
           <ImpactCard title={t("限电影响率排名")} data={top5LimitImpactRate} onReload={handleReload} />
         </div>
 
-        {poolType === "LN" && <WeeklyTransfers sites={currentReport?.sites ?? []} />}
+        <WeeklyTransfers sites={currentReport?.sites ?? []} />
         <VenueTable
           data={currentReport?.sites ?? []}
           startDate={startDate}

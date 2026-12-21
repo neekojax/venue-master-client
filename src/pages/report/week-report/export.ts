@@ -329,7 +329,7 @@ export async function downloadWeeklyReport(report: WeeklyReportSnapshot) {
       to: { row: sheet.rowCount, column: sheet.columnCount },
     };
   }
-  if (poolType === "LN") addTransferDays(workbook, sites, period);
+  addTransferDays(workbook, sites, period);
   const buffer = await workbook.xlsx.writeBuffer();
   saveAs(
     new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),

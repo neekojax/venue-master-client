@@ -33,14 +33,15 @@ export default function MiningHashRatePage() {
   useAuthRedirect();
 
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
-  const [chosenCategory, setPoolCategoryType] = useState<string>(() => {
-    // 矿池类别是与后端约定的数据值，必须保持中文，不随界面语言切换
-    if (poolType === "LN") return "账户合计";
-    const saved = localStorage.getItem(`${StoragePrefix}_poolCategory`);
-    return saved === "主矿池" || saved === "备用矿池" ? saved : "主矿池";
-  });
+  return <OrganizationHashRate key={poolType} poolType={poolType} />;
+}
 
-  const poolCategory = chosenCategory === "账户合计" && poolType !== "LN" ? "主矿池" : chosenCategory;
+function OrganizationHashRate({ poolType }: { poolType: string }) {
+  const categoryKey = `${StoragePrefix}_poolCategory_${poolType}`;
+  const [poolCategory, setPoolCategoryType] = useState<string>(() => {
+    const saved = localStorage.getItem(categoryKey);
+    return saved === "备用矿池" || saved === "账户合计" ? saved : "主矿池";
+  });
   const { data: hashData, isLoading: isLoadingPools } = useMiningHashRateList(poolType, poolCategory);
 
   const [columns, setColumns] = useState<any>([]);
@@ -169,7 +170,7 @@ export default function MiningHashRatePage() {
       return nameA.localeCompare(nameB);
     });
 
-  const showTransfers = poolType === "LN" && filteredData.some((row: HashAccount) => row.transfers?.length);
+  const showTransfers = filteredData.some((row: HashAccount) => row.transfers?.length);
 
   // 表头定义
   useEffect(() => {
@@ -288,65 +289,17 @@ export default function MiningHashRatePage() {
         dataIndex: "pool_name",
         key: "pool_name",
         responsive: ["xs", "sm", "md"], // 适配所有屏幕
-        width: showTransfers ? 356 : poolType === "LN" ? 200 : "100px",
+        width: showTransfers ? 356 : 200,
         className: showTransfers ? "!px-2" : undefined,
-        render: (text: string, record: HashAccount) => {
-          if (poolType === "LN") {
-            return (
-              <AccountName
-                name={text}
-                ownerType={Number(record.owner_type ?? 2)}
-                venueId={record.venue_id}
-                accountId={record.transfer_master_id ?? record.pool_id}
-                rules={record.transfers}
-              />
-            );
-          }
-          const ownerType = Number(record.owner_type ?? 2);
-          const ownerMeta =
-            ownerType === 0
-              ? { label: t("自营"), color: "#2F8F5B", background: "#F0FFF4", borderColor: "#B7E4C7" }
-              : ownerType === 1
-                ? { label: t("客户"), color: "#7C5CC4", background: "#F6F0FF", borderColor: "#D8C4FF" }
-                : ownerType === 3
-                  ? { label: t("转入"), color: "#087E85", background: "#E7FAF8", borderColor: "#94E2D9" }
-                  : { label: t("合资"), color: "#C47B16", background: "#FFF7E6", borderColor: "#FFD49F" };
-
-          return (
-            <Tooltip
-              title={text}
-              placement="top"
-              overlayInnerStyle={{ color: "white" }}
-              style={{ color: "white" }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 4,
-                  width: "100%",
-                  overflow: "hidden",
-                  color: "#333",
-                }}
-              >
-                <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {text}
-                </span>
-                <Tag
-                  style={{
-                    marginInlineEnd: 0,
-                    marginLeft: "auto",
-                    color: ownerMeta.color,
-                    background: ownerMeta.background,
-                    borderColor: ownerMeta.borderColor,
-                  }}
-                >
-                  {ownerMeta.label}
-                </Tag>
-              </div>
-            </Tooltip>
-          );
-        },
+        render: (text: string, record: HashAccount) => (
+          <AccountName
+            name={text}
+            ownerType={Number(record.owner_type ?? 2)}
+            venueId={record.venue_id}
+            accountId={record.transfer_master_id ?? record.pool_id}
+            rules={record.transfers}
+          />
+        ),
       },
       {
         title: t("实时算力"),
@@ -373,7 +326,6 @@ export default function MiningHashRatePage() {
         dataIndex: "hosted_machine",
         key: "hosted_machine",
         align: "right",
-        hidden: poolType !== "LN",
         render: (v: number, row: { owner_type: number }) =>
           row.owner_type === 3 ? (
             <Tooltip title={t("借用值，不重复计入汇总")}>
@@ -553,7 +505,7 @@ export default function MiningHashRatePage() {
 
   const handlePoolCategoryChange = (e: any) => {
     setPoolCategoryType(e.target.value);
-    if (e.target.value !== "账户合计") localStorage.setItem(`${StoragePrefix}_poolCategory`, e.target.value);
+    localStorage.setItem(categoryKey, e.target.value);
   };
 
   return (
@@ -579,16 +531,14 @@ export default function MiningHashRatePage() {
               value={poolCategory}
               style={{ marginLeft: "10px", fontSize: "13px" }}
             >
-              {poolType === "LN" && (
-                <Radio.Button value="账户合计" style={{ fontSize: "12px" }}>
-                  {t("主备合计")}
-                </Radio.Button>
-              )}
               <Radio.Button value="主矿池" style={{ fontSize: "12px" }}>
                 {t("主矿池")}
               </Radio.Button>
               <Radio.Button value="备用矿池" style={{ fontSize: "12px" }}>
                 {t("备用矿池")}
+              </Radio.Button>
+              <Radio.Button value="账户合计" style={{ fontSize: "12px" }}>
+                {t("主备合计")}
               </Radio.Button>
             </Radio.Group>
           </Col>
@@ -626,7 +576,7 @@ export default function MiningHashRatePage() {
               <Option value={0}>{t("自营")}</Option>
               <Option value={1}>{t("客户")}</Option>
               <Option value={2}>{t("合资")}</Option>
-              {poolType === "LN" && <Option value={3}>{t("转入")}</Option>}
+              <Option value={3}>{t("转入")}</Option>
             </Select>
 
             <Button size="middle" icon={<ExportOutlined />} onClick={onDownload}>

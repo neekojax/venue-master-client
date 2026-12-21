@@ -11,11 +11,13 @@ import { t } from "@/locales";
 import HostList from "@/pages/mining/detail/components/Host-list.tsx";
 import OperationLog from "@/pages/mining/detail/components/Operation-Log.tsx";
 
-function LNChanges() {
+function AccountChanges({ organization }: { organization: string }) {
   const { poolId } = useParams();
-  const { data, isLoading } = useMiningPoolList("LN", "主矿池");
+  const { data, isLoading } = useMiningPoolList(organization, "主矿池");
   if (isLoading) return <Spin />;
-  const account = (data?.data as MiningPool[] | undefined)?.find((p) => String(p.id) === poolId);
+  const account = (data?.data as MiningPool[] | undefined)?.find(
+    (p) => p.pool_type === organization && String(p.id) === poolId,
+  );
   return (
     <>
       {account && [1, 3].includes(account.owner_type) && <TransferHistory key={poolId} account={account} />}
@@ -43,7 +45,7 @@ const MiningDetailPage: React.FC = () => {
                 <RetweetOutlined /> {t("算力变更")}
               </>
             ),
-            children: org === "LN" ? <LNChanges /> : <OperationLog />,
+            children: <AccountChanges key={org} organization={org} />,
           },
           {
             key: "host",

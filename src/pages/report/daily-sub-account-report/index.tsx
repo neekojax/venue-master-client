@@ -130,6 +130,10 @@ function DailyTransfer({ row, accounts }: { row: DataType; accounts: Map<string,
 
 const App: React.FC = () => {
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
+  return <AccountReport key={poolType} poolType={poolType} />;
+};
+
+function AccountReport({ poolType }: { poolType: string }) {
   const [loading, setLoading] = useState(false);
 
   const tableRef = useRef<HTMLDivElement>(null);
@@ -175,8 +179,7 @@ const App: React.FC = () => {
     order: "ascend",
   });
 
-  const showTransfers =
-    poolType === "LN" && filteredData.some((row) => row.transfer?.related_accounts?.length);
+  const showTransfers = filteredData.some((row) => row.transfer?.related_accounts?.length);
   const baseColumns: ColumnsType<DataType> = [
     // {
     //   title: "场地编号",
@@ -191,7 +194,7 @@ const App: React.FC = () => {
       key: "venueName",
       fixed: "left",
       width: 200,
-      onCell: poolType === "LN" ? venueCell : undefined,
+      onCell: venueCell,
       render: (text: string, { venue_id }) => {
         const isSpecialVenue = text === "Arct-HF01-J XP-AR-US" || text === "ARCT Technologies-HF02-AR-US";
         return (
@@ -227,49 +230,20 @@ const App: React.FC = () => {
       dataIndex: "accountName",
       key: "accountName",
       fixed: "left",
-      width: showTransfers ? 356 : poolType === "LN" ? 210 : 170,
+      width: showTransfers ? 356 : 210,
       className: showTransfers ? "!px-2" : undefined,
-      render: (text, record) => {
-        if (poolType === "LN") {
-          return (
-            <AccountName
-              name={text}
-              ownerType={record.ownerType}
-              venueId={record.venue_id}
-              accountId={record.accountId}
-            >
-              {record.transfer?.related_accounts?.length ? (
-                <DailyTransfer row={record} accounts={accounts} />
-              ) : null}
-            </AccountName>
-          );
-        }
-        const ownname = (
-          <Tag color={["blue", "green", "orange", "cyan"][record.ownerType]}>
-            {ownerName(record.ownerType)}
-          </Tag>
-        );
-        // return { text, ownname };
-        return (
-          <>
-            <Tooltip title={text} placement="topLeft">
-              <span
-                style={{
-                  display: "inline-block",
-                  minWidth: "80px",
-                  maxWidth: "120px",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {text}
-              </span>
-            </Tooltip>
-            &nbsp;&nbsp;{ownname}
-          </>
-        );
-      },
+      render: (text, record) => (
+        <AccountName
+          name={text}
+          ownerType={record.ownerType}
+          venueId={record.venue_id}
+          accountId={record.accountId}
+        >
+          {record.transfer?.related_accounts?.length ? (
+            <DailyTransfer row={record} accounts={accounts} />
+          ) : null}
+        </AccountName>
+      ),
     },
     {
       title: t("24小时产出(BTC)"),
@@ -562,7 +536,7 @@ const App: React.FC = () => {
     const field = String(column.dataIndex);
     return {
       ...column,
-      ...(poolType === "LN" && typeof column.sorter === "function"
+      ...(typeof column.sorter === "function"
         ? {
             sorter: true,
             defaultSortOrder: undefined,
@@ -632,15 +606,12 @@ const App: React.FC = () => {
   // 先按用户选择的列排序，再合并同一页内相邻的场地。避免表格二次排序错开合并单元格。
   const sortedColumn = baseColumns.find((column) => column.key === sort.key);
   const compare = sortedColumn && "sorter" in sortedColumn ? sortedColumn.sorter : undefined;
-  const displayRows =
-    poolType === "LN"
-      ? spanVenueRows(
-          sort.order && typeof compare === "function"
-            ? [...filteredData].sort((a, b) => (sort.order === "descend" ? -1 : 1) * compare(a, b))
-            : filteredData,
-          pageSize,
-        )
-      : filteredData;
+  const displayRows = spanVenueRows(
+    sort.order && typeof compare === "function"
+      ? [...filteredData].sort((a, b) => (sort.order === "descend" ? -1 : 1) * compare(a, b))
+      : filteredData,
+    pageSize,
+  );
 
   useEffect(() => {
     setLoading(true);
@@ -737,7 +708,7 @@ const App: React.FC = () => {
       场地名: item.venueName,
       账户名: item.accountName,
       账户类型: ownerName(item.ownerType),
-      ...(poolType === "LN"
+      ...(showTransfers
         ? {
             关联子账户: item.transfer?.related_accounts.join("、") ?? "",
             转入或转出比例: item.transfer ? item.transfer.transfer_ratio + "%" : "",
@@ -992,5 +963,5 @@ const App: React.FC = () => {
       `}</style>
     </div>
   );
-};
+}
 export default App;

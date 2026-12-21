@@ -186,6 +186,10 @@ export default function MiningSettingPage() {
   useAuthRedirect();
 
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
+  return <OrganizationAccounts key={poolType} poolType={poolType} />;
+}
+
+function OrganizationAccounts({ poolType }: { poolType: string }) {
   const [params] = useSearchParams();
   const linkedPoolId = params.get("poolId");
   const linkedOrganization = params.get("organization");
@@ -670,8 +674,7 @@ export default function MiningSettingPage() {
       return nameA.localeCompare(nameB);
     });
 
-  const showTransfers =
-    poolType === "LN" && filteredData.some((row: MiningPoolTableRow) => row.transfers?.length);
+  const showTransfers = filteredData.some((row: MiningPoolTableRow) => row.transfers?.length);
 
   const columns = useMemo(
     () => [
@@ -696,7 +699,7 @@ export default function MiningSettingPage() {
         title: headerTitle(t("场地")),
         dataIndex: "venue_name",
         key: "venue_name",
-        onCell: poolType === "LN" ? venueCell : undefined,
+        onCell: venueCell,
         width: venueNameColumnWidth,
         onHeaderCell: () =>
           ({
@@ -790,7 +793,7 @@ export default function MiningSettingPage() {
         title: headerTitle(t("场地属性")),
         dataIndex: "operation_mode",
         key: "operation_mode",
-        onCell: poolType === "LN" ? venueCell : undefined,
+        onCell: venueCell,
         width: 100,
         render: (value: number | undefined) => {
           const isHosted = Number(value) === 2;
@@ -819,7 +822,7 @@ export default function MiningSettingPage() {
             ownerType={record.owner_type ?? 2}
             venueId={record.venue_id}
             accountId={record.transfer_master_id ?? record.pool_id}
-            rules={poolType === "LN" ? record.transfers : undefined}
+            rules={record.transfers}
           />
         ),
       },
@@ -1471,7 +1474,7 @@ export default function MiningSettingPage() {
                     <Option value={0}>{t("自营")}</Option>
                     <Option value={1}>{t("客户")}</Option>
                     <Option value={2}>{t("合资")}</Option>
-                    {poolType === "LN" && <Option value={3}>{t("转入")}</Option>}
+                    <Option value={3}>{t("转入")}</Option>
                   </Select>
 
                   <Button
@@ -1527,7 +1530,7 @@ export default function MiningSettingPage() {
         ) : (
           <EditTable
             tableData={filteredData}
-            preparePageRows={poolType === "LN" ? spanVenueRows : undefined}
+            preparePageRows={spanVenueRows}
             setTableData={setTableData}
             columns={accountColumns}
             components={{ header: { cell: ResizableHeaderCell } }}
