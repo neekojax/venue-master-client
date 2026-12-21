@@ -38,9 +38,11 @@ function CoolingModeField() {
 export function PoolAccountFields({
   creating = false,
   transfer = false,
+  allowTransfer = false,
 }: {
   creating?: boolean;
   transfer?: boolean;
+  allowTransfer?: boolean;
 }) {
   return (
     <>
@@ -65,7 +67,7 @@ export function PoolAccountFields({
             { value: 0, label: t("自营") },
             { value: 1, label: t("客户") },
             { value: 2, label: t("合资") },
-            ...(creating || transfer ? [{ value: 3, label: t("转入") }] : []),
+            ...(creating || transfer || allowTransfer ? [{ value: 3, label: t("转入") }] : []),
           ]}
         />
       </Form.Item>

@@ -40,6 +40,7 @@ export interface DailyData {
   transfers?: {
     account_name: string;
     owner_type: number;
+    incoming?: boolean;
     related_accounts: string[];
     transfer_ratio: number;
     machines: number;
@@ -92,6 +93,7 @@ export interface TransferPeriod {
   averageMachines?: number;
   account_name: string;
   owner_type: number;
+  incoming?: boolean;
   days: number;
   missingDays: number;
   ratios: number[];

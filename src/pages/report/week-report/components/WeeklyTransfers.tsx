@@ -8,7 +8,8 @@ export function WeeklyTransfers({ sites }: { sites: DataItem[] }) {
     (site.transfers ?? []).map((row) => ({
       ...row,
       venue: site.venue_name,
-      id: site.venue_id + "-" + row.account_name,
+      id: site.venue_id + "-" + row.account_name + "-" + row.incoming,
+      receiving: row.incoming || row.owner_type === 3,
     })),
   );
   if (!rows.length) return null;
@@ -36,8 +37,8 @@ export function WeeklyTransfers({ sites }: { sites: DataItem[] }) {
                     title: t("子账户"),
                     render: (_, r) => (
                       <>
-                        <Tag color={r.owner_type === 3 ? "cyan" : "purple"}>
-                          {r.owner_type === 3 ? t("转入") : t("客户")}
+                        <Tag color={r.receiving ? "cyan" : "purple"}>
+                          {r.receiving ? t("转入") : [t("自营"), t("客户"), t("合资")][r.owner_type]}
                         </Tag>
                         {r.account_name}
                       </>

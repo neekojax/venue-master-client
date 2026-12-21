@@ -37,17 +37,23 @@ const dateProps = {
 export function TransferFields({
   organization,
   venueId,
+  targetId,
   locked = false,
 }: {
   organization: string;
   venueId?: number;
+  targetId?: number;
   locked?: boolean;
 }) {
   const { data, isLoading } = useMiningPoolList(organization, "主矿池");
   const pools: MiningPool[] = data?.data ?? [];
   const sources = pools.filter(
     (p) =>
-      p.pool_type === organization && Number(p.venue_id) === Number(venueId) && Number(p.owner_type) === 1,
+      p.pool_type === organization &&
+      Number(p.venue_id) === Number(venueId) &&
+      (targetId === undefined
+        ? Number(p.owner_type) === 1
+        : Number(p.id) !== targetId && [0, 1, 2].includes(Number(p.owner_type))),
   );
   return (
     <>
@@ -70,7 +76,7 @@ export function TransferFields({
             optionFilterProp="label"
             loading={isLoading}
             disabled={locked || !venueId}
-            placeholder={t("请选择同场地客户账户")}
+            placeholder={targetId === undefined ? t("请选择同场地客户账户") : t("请选择来源子账户")}
             options={sources.map((p) => ({ value: Number(p.id), label: p.pool_name }))}
           />
         </Form.Item>
@@ -98,7 +104,11 @@ export function TransferFields({
         </Form.Item>
       </div>
       <div className="text-xs text-gray-500">
-        {t("主备链接共用比例，含起止日。借用的理论台数与算力仅用于明细，不重复计入场地。")}
+        {targetId === undefined
+          ? t("主备链接共用比例，含起止日。借用的理论台数与算力仅用于明细，不重复计入场地。")
+          : t(
+              "含起止日。转入期间按来源账户当日的理论算力和托管台数乘以比例计算，其他日期沿用本账户的算力变更。",
+            )}
       </div>
     </>
   );
@@ -106,7 +116,14 @@ export function TransferFields({
 
 export function TransferHistory({ account }: { account: MiningPool }) {
   const id = Number(account.id);
-  const incoming = Number(account.owner_type) === 3;
+  const dedicated = Number(account.owner_type) === 3;
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["transfer-records", account.pool_type, id],
+    queryFn: () => fetchTransfers(id),
+  });
+  const records: TransferRule[] = data?.data ?? [];
+  const received = records.filter((rule) => Number(rule.target_pool_id) === id);
+  const incoming = dedicated || received.length > 0;
   const { allows } = useOrganizationPermissions();
   const manage = incoming && allows("pool-change:manage");
   const openReview = useOpenReview();
@@ -116,11 +133,6 @@ export function TransferHistory({ account }: { account: MiningPool }) {
     poolId: String(id),
     enabled: manage,
   });
-  const { data, isLoading, error } = useQuery({
-    queryKey: ["transfer-records", account.pool_type, id],
-    queryFn: () => fetchTransfers(id),
-  });
-  const records: TransferRule[] = data?.data ?? [];
   const [form] = Form.useForm<TransferRule>();
   const [editing, setEditing] = useState<TransferRule | null>();
   const [saving, setSaving] = useState(false);
@@ -147,7 +159,7 @@ export function TransferHistory({ account }: { account: MiningPool }) {
   function open(rule: TransferRule | null) {
     form.resetFields();
     if (rule) form.setFieldsValue(rule);
-    else if (records[0]) form.setFieldsValue({ source_pool_id: records[0].source_pool_id });
+    else if (received[0]) form.setFieldsValue({ source_pool_id: received[0].source_pool_id });
     setEditing(rule);
   }
   if (isLoading) return <Spin />;
@@ -233,7 +245,8 @@ export function TransferHistory({ account }: { account: MiningPool }) {
             title: t("操作"),
             hidden: !manage,
             render: (_, r) =>
-              manage && (
+              manage &&
+              Number(r.target_pool_id) === id && (
                 <Space>
                   <Button type="link" onClick={() => open(r)}>
                     {t("编辑")}
@@ -261,14 +274,19 @@ export function TransferHistory({ account }: { account: MiningPool }) {
         forceRender
       >
         <Form form={form} layout="vertical" className="record-form">
-          {!editing && records.some((r) => !r.end_time) && (
+          {!editing && received.some((r) => !r.end_time) && (
             <Alert
               className="mb-3"
               type="info"
               message={t("已有长期有效记录，请先调整原记录的结束日期，审核生效后再新增。")}
             />
           )}
-          <TransferFields organization={account.pool_type} venueId={account.venue_id} locked={!!editing} />
+          <TransferFields
+            organization={account.pool_type}
+            venueId={account.venue_id}
+            targetId={dedicated ? undefined : id}
+            locked={!!editing}
+          />
           <Form.Item name="remark" label={t("备注")}>
             <Input.TextArea maxLength={500} rows={2} />
           </Form.Item>

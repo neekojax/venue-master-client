@@ -13,6 +13,7 @@ export type TransferRule = {
 };
 
 export type MiningPool = {
+  transfer_master_id?: number;
   transfers?: TransferRule[];
   source_pool_id?: number;
   transfer_ratio?: number;
@@ -35,6 +36,8 @@ export type MiningPool = {
 };
 
 export type MiningPoolUpdate = {
+  transfer?: Pick<TransferRule, "source_pool_id" | "transfer_ratio" | "start_time" | "end_time" | "remark">;
+  transfers?: TransferRule[];
   id: number;
   venue_id: number;
   pool_name: string;

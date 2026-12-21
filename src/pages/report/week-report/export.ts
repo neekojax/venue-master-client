@@ -223,7 +223,7 @@ function addTransferDays(workbook: ExcelJS.Workbook, sites: DataItem[], period: 
       for (const a of day.transfers ?? []) {
         const missing = a.missingSettlement || a.missingCapacity;
         const notes = [
-          a.owner_type === 3 && t("借用值，不重复计入汇总"),
+          (a.incoming || a.owner_type === 3) && t("借用值，不重复计入汇总"),
           a.missingSettlement && t("缺少结算"),
           a.missingCapacity && t("缺少理论算力"),
         ].filter(Boolean);
@@ -231,7 +231,7 @@ function addTransferDays(workbook: ExcelJS.Workbook, sites: DataItem[], period: 
           site.venue_name,
           day.Date,
           a.account_name,
-          t(a.owner_type === 3 ? "转入" : "客户"),
+          a.incoming || a.owner_type === 3 ? t("转入") : [t("自营"), t("客户"), t("合资")][a.owner_type],
           a.related_accounts.join("、"),
           percent(a.transfer_ratio),
           a.missingCapacity ? null : a.machines,

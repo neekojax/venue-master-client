@@ -635,7 +635,7 @@ function AccountReport({ poolType }: { poolType: string }) {
               venue_id: Number(key.split("-")[0]) || 0,
               accountId: Number(venue.account_id) || 0,
               accountName: venue.account_name,
-              ownerType: Number(venue.owner_type),
+              ownerType: venue.transfer?.incoming ? 3 : Number(venue.owner_type),
               transfer: venue.transfer,
               masterPower24h: venue.masterPower24h,
               backupPower24h: venue.backupPower24h,

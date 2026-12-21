@@ -1,3 +1,16 @@
+import type { TransferRule } from "../type";
+
+// 展示和筛选使用当日角色，编辑仍提交账户原有归属。备用链接按主账户判断方向。
+export function displayOwnerType(row: {
+  owner_type?: number;
+  pool_id?: number;
+  transfer_master_id?: number;
+  transfers?: TransferRule[];
+}) {
+  const masterId = Number(row.transfer_master_id ?? row.pool_id);
+  return row.transfers?.some((r) => r.target_pool_id === masterId) ? 3 : Number(row.owner_type ?? 2);
+}
+
 type VenueRow = {
   venue_id: number;
   operation_mode?: number;

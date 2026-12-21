@@ -6,6 +6,7 @@ import { Button, Col, Input, Radio, Row, Select, Spin, Switch, Table, Tag, Toolt
 // import EditTable from "@/components/edit-table";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import { AccountName } from "../components/account-name";
+import { displayOwnerType } from "../components/transfer-rows";
 import type { TransferRule } from "../type";
 import { ROUTE_PATHS } from "@/constants/common";
 import useAuthRedirect from "@/hooks/useAuthRedirect.ts";
@@ -108,7 +109,7 @@ function OrganizationHashRate({ poolType }: { poolType: string }) {
             venue_name: item.venue_name,
             pool_name: item.pool_name,
             operation_mode: item.operation_mode,
-            owner_type: item.owner_type,
+            owner_type: displayOwnerType({ ...item, pool_id: resolvedPoolId }),
             transfer_master_id: item.transfer_master_id,
             transfers: item.transfers,
             current_hash: item.current_hash,

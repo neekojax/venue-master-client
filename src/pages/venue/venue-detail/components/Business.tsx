@@ -18,6 +18,7 @@ import { t } from "@/locales";
 import { getLast10DaysDailyStat, getLast10Event } from "@/pages/venue/api.tsx";
 
 interface SubAccountStat {
+  incoming?: boolean;
   owner_type?: number;
   pool_name: string;
   btcOutput24h: number;
@@ -105,7 +106,7 @@ const BusinessReport: React.FC<BusinessReportProps> = ({
       fixed: "left",
       width: 160,
       render: (value, r) =>
-        r.owner_type === 3 ? (
+        r.incoming || r.owner_type === 3 ? (
           <span title={t("借用值，不重复计入汇总")}>
             {value} · {t("转入")}
           </span>
@@ -494,7 +495,11 @@ const BusinessReport: React.FC<BusinessReportProps> = ({
                         ? {
                             ...c,
                             render: (v: unknown, r: SubAccountStat, i: number) =>
-                              r.owner_type === 3 ? "—" : c.render ? c.render(v, r, i) : String(v),
+                              r.incoming || r.owner_type === 3
+                                ? "—"
+                                : c.render
+                                  ? c.render(v, r, i)
+                                  : String(v),
                           }
                         : c,
                     )}

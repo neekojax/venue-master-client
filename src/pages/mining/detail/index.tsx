@@ -20,7 +20,9 @@ function AccountChanges({ organization }: { organization: string }) {
   );
   return (
     <>
-      {account && [1, 3].includes(account.owner_type) && <TransferHistory key={poolId} account={account} />}
+      {account && (account.transfer_master_id || [1, 3].includes(account.owner_type)) ? (
+        <TransferHistory key={poolId} account={account} />
+      ) : null}
       {account?.owner_type !== 3 && <OperationLog />}
     </>
   );

@@ -22,6 +22,7 @@
   "未生效": "Scheduled",
   "已结束": "Ended",
   "生效中": "Active",
+  "含起止日。转入期间按来源账户当日的理论算力和托管台数乘以比例计算，其他日期沿用本账户的算力变更。": "Both dates are inclusive. During the transfer, the percentage applies to the source account’s daily theoretical hashrate and hosted machines. Outside this period, the account’s own records apply.",
   "请选择来源子账户": "Select a source account",
   "请重新选择当前场地的来源账户": "Select a source at this site",
   "请选择同场地客户账户": "Select a customer at this site",

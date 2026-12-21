@@ -42,7 +42,8 @@ import { FormSection } from "@/components/edit-modal/form-section";
 import EditTable from "@/components/edit-table";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import { AccountName, NameCopyButton } from "../components/account-name";
-import { spanVenueRows, venueCell } from "../components/transfer-rows";
+import { TransferFields } from "../components/transfer";
+import { displayOwnerType, spanVenueRows, venueCell } from "../components/transfer-rows";
 import { accountNotices, AccountReviewCell } from "./pending-account";
 import { ROUTE_PATHS } from "@/constants/common";
 import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
@@ -302,6 +303,10 @@ function OrganizationAccounts({ poolType }: { poolType: string }) {
   const { data: venueList } = useVenueList(poolType);
 
   const [form] = Form.useForm();
+  const selectedOwner = Form.useWatch("owner_type", form);
+  const canAddTransfer =
+    currentRow?.pool_category === "主矿池" && currentRow.owner_type !== 3 && allows("pool-change:manage");
+  const currentIncoming = currentRow?.transfers?.find((rule) => rule.target_pool_id === Number(editableKey));
   const assetSiteList: AssetSiteInfo[] = useMemo(
     () => assetSiteInfoData?.data?.list ?? [],
     [assetSiteInfoData],
@@ -660,7 +665,7 @@ function OrganizationAccounts({ poolType }: { poolType: string }) {
 
       const matchesOperationMode =
         operationModeFilter === null || Number(item.operation_mode) === operationModeFilter;
-      const matchesOwnerType = ownerTypeFilter === null || Number(item.owner_type) === ownerTypeFilter;
+      const matchesOwnerType = ownerTypeFilter === null || displayOwnerType(item) === ownerTypeFilter;
 
       return matchesSearch && matchesCollection && matchesStatus && matchesOperationMode && matchesOwnerType;
     })
@@ -821,7 +826,7 @@ function OrganizationAccounts({ poolType }: { poolType: string }) {
         render: (text: string, record: MiningPoolTableRow) => (
           <AccountName
             name={text}
-            ownerType={record.owner_type ?? 2}
+            ownerType={displayOwnerType(record)}
             venueId={record.venue_id}
             accountId={record.transfer_master_id ?? record.pool_id}
             rules={record.transfers}
@@ -1223,7 +1228,19 @@ function OrganizationAccounts({ poolType }: { poolType: string }) {
       pool_name: data.pool_name,
       pool_type: poolType,
       country: data.country,
-      owner_type: Number(data.owner_type ?? 2),
+      // 编辑时「转入」仅新增一段有效期，原归属和算力变更记录不变。
+      owner_type:
+        canAddTransfer && data.owner_type === 3 ? currentRow.owner_type : Number(data.owner_type ?? 2),
+      transfer:
+        canAddTransfer && data.owner_type === 3
+          ? {
+              source_pool_id: data.source_pool_id,
+              transfer_ratio: data.transfer_ratio,
+              start_time: data.start_time,
+              end_time: data.end_time ?? "",
+              remark: data.remark,
+            }
+          : undefined,
       status: data.status,
       pool_category: data.pool_category,
       is_overclocked: data.is_overclocked ?? 0,
@@ -1738,9 +1755,35 @@ function OrganizationAccounts({ poolType }: { poolType: string }) {
                     ]}
                   />
                 </Form.Item>
-                <PoolAccountFields transfer={currentRow?.owner_type === 3} />
+                <PoolAccountFields transfer={currentRow?.owner_type === 3} allowTransfer={canAddTransfer} />
               </div>
+              {currentIncoming && currentRow && (
+                <div className="flex items-center gap-2 text-xs">
+                  <Tag color="cyan">{t("转入")}</Tag>
+                  <span>
+                    {currentIncoming.source_name} · {currentIncoming.transfer_ratio}%
+                  </span>
+                  <span>
+                    {currentIncoming.start_time} – {currentIncoming.end_time || t("长期有效")}
+                  </span>
+                  <Link to={ROUTE_PATHS.miningDetail(currentRow.venue_id, Number(editableKey))}>
+                    {t("算力变更")}
+                  </Link>
+                </div>
+              )}
             </FormSection>
+            {canAddTransfer && selectedOwner === 3 && (
+              <FormSection title={t("新增转入比例")} icon={<ApartmentOutlined />}>
+                <TransferFields
+                  organization={poolType}
+                  venueId={currentRow.venue_id}
+                  targetId={Number(editableKey)}
+                />
+                <Form.Item name="remark" label={t("备注")} preserve={false}>
+                  <Input.TextArea maxLength={500} rows={2} />
+                </Form.Item>
+              </FormSection>
+            )}
             <FormSection title={t("矿池链接")} icon={<LinkOutlined />}>
               <Form.Item
                 label={t("链接")}
