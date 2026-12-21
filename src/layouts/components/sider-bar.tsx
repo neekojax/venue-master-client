@@ -197,16 +197,12 @@ const SiderItems = (
               },
             ]
           : []),
-        ...(showNDPoolType !== "ND1" && showNDPoolType !== "ND2"
-          ? [
-              {
-                key: ROUTE_PATHS.dailyReport,
-                hidden: hasPermission(ROUTE_PATHS.dailyReport),
-                label: t("运营日报", { context: "nav" }),
-              },
-            ]
-          : []),
-        ...(showNDPoolType !== "CANG" // 日报菜单项，仅在 type === 'ND' 时显示
+        {
+          key: ROUTE_PATHS.dailyReport,
+          hidden: hasPermission(ROUTE_PATHS.dailyReport),
+          label: t("运营日报", { context: "nav" }),
+        },
+        ...(showNDPoolType !== "CANG"
           ? [
               {
                 key: ROUTE_PATHS.subAccountDailyReport,
