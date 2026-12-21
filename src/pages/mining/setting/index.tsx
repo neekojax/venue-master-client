@@ -287,7 +287,9 @@ function OrganizationAccounts({ poolType }: { poolType: string }) {
   const deleteMutation = useMiningPoolDelete();
 
   const [searchTerm, setSearchTerm] = useState(""); // 新增搜索状态;
-  const [statusFilter, setStatusFilter] = useState<StatusFilterValue>(ACTIVE_STATUS);
+  const [statusFilter, setStatusFilter] = useState<StatusFilterValue>(
+    ["CANG", "NS", "LN"].includes(poolType) ? ACTIVE_STATUS : null,
+  );
   const [operationModeFilter, setOperationModeFilter] = useState<number | null>(null);
   const [ownerTypeFilter, setOwnerTypeFilter] = useState<number | null>(null);
 
@@ -1400,7 +1402,7 @@ function OrganizationAccounts({ poolType }: { poolType: string }) {
                   <Select
                     size="middle"
                     className="small-select"
-                    placeholder={t("筛选状态")}
+                    placeholder={t("全部状态")}
                     allowClear
                     value={statusFilter}
                     onChange={handleStatusFilterChange}
