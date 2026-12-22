@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { transferPage, venueCell } from "../src/pages/mining/components/transfer-rows.ts";
+import { dailyTransferPage, transferPage, venueCell } from "../src/pages/mining/components/transfer-rows.ts";
 
 const account = (id, name, transfers = []) => ({
   pool_type: "ND1",
@@ -103,4 +103,76 @@ test("一个来源对应多个接收账户，来源只出现一次，筛掉来�
     ["AMND16", 1],
   ]);
   assert.deepEqual(layout(rows, 2, 2), [["AMND16", 1]]);
+});
+
+const daily = (accountName, ownerType, ...related_accounts) => ({
+  venue_id: 21,
+  accountName,
+  ownerType,
+  transfer: related_accounts.length ? { related_accounts } : undefined,
+});
+const dailyLayout = (rows, ...args) =>
+  dailyTransferPage(rows, ...args).rows.map((row) => [row.accountName, venueCell(row).rowSpan]);
+
+test("账户日报按当日关系成组，接收方缺少结算也紧跟来源，其他账户不合并", () => {
+  const receiver = daily("AMND08", 3, "KJDND032");
+  receiver.transfer.missingSettlement = true;
+  const rows = [
+    receiver,
+    daily("AMND13", 0),
+    daily("AMND15", 3, "KJDND034"),
+    daily("AMND16", 3, "KJDND036"),
+    daily("AMND22", 2),
+    daily("AMND23", 2),
+    daily("KJDND032", 1, "AMND08"),
+    daily("KJDND034", 1, "AMND15"),
+    daily("KJDND036", 1, "AMND16"),
+  ];
+  assert.deepEqual(dailyLayout(rows, 1, 20), [
+    ["KJDND032", 2],
+    ["AMND08", 0],
+    ["AMND13", 1],
+    ["KJDND034", 2],
+    ["AMND15", 0],
+    ["KJDND036", 2],
+    ["AMND16", 0],
+    ["AMND22", 1],
+    ["AMND23", 1],
+  ]);
+  assert.equal(dailyTransferPage(rows, 1, 20).rows[1].transfer.missingSettlement, true);
+  assert.deepEqual(
+    dailyLayout(rows, 1, 4).map(([name]) => name),
+    ["KJDND032", "AMND08", "AMND13"],
+  );
+  assert.deepEqual(
+    dailyLayout(rows, 2, 4).map(([name]) => name),
+    ["KJDND034", "AMND15", "KJDND036", "AMND16"],
+  );
+  assert.deepEqual(
+    dailyLayout(rows, 3, 4).map(([name]) => name),
+    ["AMND22", "AMND23"],
+  );
+});
+
+test("账户日报按来源排序，筛选后不补入隐藏账户，不匹配其他场地或失效关系", () => {
+  const first = daily("B", 3, "A");
+  const second = daily("C", 3, "A");
+  const sender = daily("A", 0, "B", "C");
+  const other = daily("D", 1);
+  assert.deepEqual(dailyLayout([first, other, second, sender], 1, 20, true), [
+    ["D", 1],
+    ["A", 3],
+    ["B", 0],
+    ["C", 0],
+  ]);
+  assert.deepEqual(dailyLayout([first, second], 2, 20), [
+    ["B", 1],
+    ["C", 1],
+  ]);
+  for (const row of [{ ...sender, venue_id: 22 }, daily("A", 0), daily("A", 0, "X")]) {
+    assert.deepEqual(dailyLayout([first, row], 1, 20), [
+      ["B", 1],
+      ["A", 1],
+    ]);
+  }
 });

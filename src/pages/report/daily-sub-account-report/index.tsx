@@ -3,13 +3,14 @@ import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { DownloadOutlined } from "@ant-design/icons";
 import { InfoCircleOutlined } from "@ant-design/icons";
-import { Button, DatePicker, Select, Table, Tag, Tooltip } from "antd";
+import { Button, DatePicker, Table, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import * as XLSX from "xlsx";
 // @ts-ignore
 import FormulaTooltip from "@/components/tooltip/FormulaTooltip";
 // @ts-ignore
 import FormulaYouxiaolvTooltip from "@/components/tooltip/FormulaYouxiaolvTooltip";
+import AccountFilter from "./components/AccountFilter";
 import DashboardCardsV2 from "./components/dashboardV2";
 // import { ReportUpdateParam } from "@/pages/report/type.tsx";
 // import DashboardCards from "./components/dashboard";
@@ -18,7 +19,7 @@ import { useSelector, useSettingsStore } from "@/stores";
 import { t } from "@/locales";
 import { AccountName } from "@/pages/mining/components/account-name";
 import { TransferDirection } from "@/pages/mining/components/transfer-flow";
-import { spanVenueRows, venueCell } from "@/pages/mining/components/transfer-rows";
+import { dailyTransferPage, venueCell } from "@/pages/mining/components/transfer-rows";
 import { fetchSubAccountDailyReport } from "@/pages/report/api.tsx";
 
 const ownerName = (owner: number) => [t("自营"), t("客户"), t("合资"), t("转入")][owner] ?? "—";
@@ -93,10 +94,11 @@ function DailyTransfer({ row, accounts }: { row: DataType; accounts: Map<string,
         ];
 
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
       {flows.map(({ name, id, ratio }) => (
         <TransferDirection
           key={name}
+          compact
           incoming={incoming}
           venueId={venueId}
           peer={name}
@@ -114,16 +116,6 @@ function DailyTransfer({ row, accounts }: { row: DataType; accounts: Map<string,
           }
         />
       ))}
-      {transfer.missingSettlement && (
-        <Tag className="self-start" color="orange">
-          {t("缺少结算")}
-        </Tag>
-      )}
-      {transfer.missingCapacity && (
-        <Tag className="self-start" color="orange">
-          {t("缺少理论算力")}
-        </Tag>
-      )}
     </div>
   );
 }
@@ -158,21 +150,17 @@ function AccountReport({ poolType }: { poolType: string }) {
   const formattedDate = yesterday.toISOString().split("T")[0]; // 格式化为 'YYYY-MM-DD'
   // const [dashboardData, setDashboardData] = useState<any[]>([]);
   const [selectedDate, setSelectedDate] = useState<string | string[]>(formattedDate);
-  const [selectedSites, setSelectedSites] = useState<string[]>([]);
-  const handleSitesChange = (value: string[]) => {
-    setSelectedSites(value);
-  };
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [statistics, setStatistics] = useState<any>({}); // 初始化为对象
   const [data, setData] = useState<DataType[]>([]); // 数据状态
   const accounts = React.useMemo(() => new Map(data.map((row) => [row.key, row])), [data]);
-  const filteredData = React.useMemo(
-    () =>
-      data
-        .filter((row) => !selectedSites.length || selectedSites.includes(row.accountName))
-        .sort((a, b) => a.accountName.localeCompare(b.accountName)),
-    [data, selectedSites],
-  );
-  const [siteOptions, setSiteOptions] = useState<{ value: string; label: string }[]>([]);
+  const filteredData = React.useMemo(() => {
+    const selected = new Set(selectedKeys);
+    return data
+      .filter((row) => !selected.size || selected.has(row.key))
+      .sort((a, b) => a.accountName.localeCompare(b.accountName));
+  }, [data, selectedKeys]);
+  const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [sort, setSort] = useState<{ key: string; order?: "ascend" | "descend" | null }>({
     key: "venueName",
@@ -230,10 +218,11 @@ function AccountReport({ poolType }: { poolType: string }) {
       dataIndex: "accountName",
       key: "accountName",
       fixed: "left",
-      width: showTransfers ? 356 : 210,
-      className: showTransfers ? "!px-2" : undefined,
+      width: showTransfers ? 336 : 200,
+      className: "!px-2",
       render: (text, record) => (
         <AccountName
+          layout={showTransfers ? "withTransfers" : "plain"}
           name={text}
           ownerType={record.ownerType}
           venueId={record.venue_id}
@@ -545,6 +534,21 @@ function AccountReport({ poolType }: { poolType: string }) {
         : {}),
       render: (value: unknown, row: DataType, index: number) => {
         const link = row.transfer;
+        // 在对应的空指标位置显示缺失原因，账户名和转入关系保持同行。
+        if (link?.missingSettlement && field === "btcOutput24h") {
+          return (
+            <Tag className="!m-0" color="orange">
+              {t("缺少结算")}
+            </Tag>
+          );
+        }
+        if (link?.missingCapacity && field === "effectiveRate24h") {
+          return (
+            <Tag className="!m-0" color="orange">
+              {t("缺少理论算力")}
+            </Tag>
+          );
+        }
         if (
           row.ownerType === 3 &&
           [
@@ -560,7 +564,7 @@ function AccountReport({ poolType }: { poolType: string }) {
           return "—";
         if (
           link &&
-          ((link.missingSettlement && ["power24h", "btcOutput24h", "outputEfficiency"].includes(field)) ||
+          ((link.missingSettlement && ["power24h", "outputEfficiency"].includes(field)) ||
             ((link.missingCapacity || link.missingSettlement) &&
               [
                 "powerImpact",
@@ -603,22 +607,26 @@ function AccountReport({ poolType }: { poolType: string }) {
     };
   });
 
-  // 先按用户选择的列排序，再合并同一页内相邻的场地。避免表格二次排序错开合并单元格。
+  // 场地排序保留组首次出现的位置，其他指标按来源账户排序。
   const sortedColumn = baseColumns.find((column) => column.key === sort.key);
   const compare = sortedColumn && "sorter" in sortedColumn ? sortedColumn.sorter : undefined;
-  const displayRows = spanVenueRows(
+  const page = dailyTransferPage(
     sort.order && typeof compare === "function"
       ? [...filteredData].sort((a, b) => (sort.order === "descend" ? -1 : 1) * compare(a, b))
       : filteredData,
+    currentPage,
     pageSize,
+    !!sort.order && sort.key !== "venueName",
   );
 
   useEffect(() => {
+    let cancelled = false;
     setLoading(true);
     const fetchReportData = async () => {
       const dateToFetch = Array.isArray(selectedDate) ? selectedDate[0] : selectedDate; // formattedDate 是昨天的日期
       try {
         const reportData = await fetchSubAccountDailyReport(poolType, dateToFetch);
+        if (cancelled) return;
 
         // 检查 reportData 中的 data 属性是否有效
         if (reportData && reportData.data && reportData.data.dailyReportStatistics) {
@@ -664,35 +672,22 @@ function AccountReport({ poolType }: { poolType: string }) {
             };
           });
 
-          // 更新状态
           setData(formattedData);
-
-          // 动态生成场地选项
-          // const options = formattedData.map((site) => ({
-          //   value: site.venueName,
-          //   label: site.venueName,
-          // }));
-
-          const accountOptions = formattedData.map((site) => ({
-            value: site.accountName,
-            label: site.accountName,
-          }));
-          // 过滤掉重复的场地选项
-          const uniqueOptions = Array.from(
-            new Map(accountOptions.map((item) => [item.value, item])).values(),
+          // 切换日期时保留仍在当日报表中的场地和账户组合。
+          setSelectedKeys((keys) =>
+            keys.filter((key) => Object.prototype.hasOwnProperty.call(dailyReportStatistics, key)),
           );
-          setSiteOptions(uniqueOptions);
-
           setStatistics(summary);
         } else {
-          setSiteOptions([]);
+          setSelectedKeys([]);
           setData([]);
           setStatistics({});
           console.error("API 返回的 dailyReportStatistics 无效:", reportData);
         }
         setLoading(false);
       } catch (error) {
-        setSiteOptions([]);
+        if (cancelled) return;
+        setSelectedKeys([]);
         setData([]);
         setStatistics({});
         setLoading(false);
@@ -700,6 +695,9 @@ function AccountReport({ poolType }: { poolType: string }) {
       }
     };
     fetchReportData();
+    return () => {
+      cancelled = true;
+    };
   }, [selectedDate, poolType]);
 
   // 导出数据为 CSV 的函数
@@ -865,6 +863,7 @@ function AccountReport({ poolType }: { poolType: string }) {
               placeholder={t("选择日期")}
               onChange={(_: any, dateString: string | string[]) => {
                 setSelectedDate(dateString);
+                setCurrentPage(1);
               }}
             />
           </div>
@@ -877,33 +876,22 @@ function AccountReport({ poolType }: { poolType: string }) {
           style={{ borderRadius: "3px" }}
           className={`mb-6 border-radius-3  rounded-lg bg-white p-6 shadow-sm transition-all duration-300 ${isTableFixed ? "sticky top-0 z-10" : ""}`}
         >
-          <div className="mb-6 flex items-center justify-between">
-            {/* <Select
-              mode="multiple"
-              size={"middle"}
-              placeholder="选择场地"
-              // className="w-80"
-              style={{ minWidth: "200px" }}
-              options={siteOptions}
-              onChange={handleSitesChange}
-              maxTagCount={3}
-            />
-            &nbsp;&nbsp; */}
-            <Select
-              mode="multiple"
-              size={"middle"}
-              placeholder={t("选择账户")}
-              // className="w-80"
-              style={{ minWidth: "200px" }}
-              options={siteOptions}
-              onChange={handleSitesChange}
-              maxTagCount={3}
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <AccountFilter
+              rows={data}
+              loading={loading}
+              value={selectedKeys}
+              onChange={(keys) => {
+                setSelectedKeys(keys);
+                setCurrentPage(1);
+              }}
             />
             <Button
               type="primary"
               icon={<DownloadOutlined />}
               onClick={exportToCSV}
-              className="!rounded-button"
+              disabled={loading || !filteredData.length}
+              className="!rounded-button shrink-0"
             >
               {t("导出报表")}
             </Button>
@@ -911,9 +899,10 @@ function AccountReport({ poolType }: { poolType: string }) {
           <Table<DataType>
             columns={columns}
             loading={loading}
-            dataSource={displayRows}
+            dataSource={page.rows}
             onChange={(pagination, _filters, sorter, extra) => {
               setPageSize(pagination.pageSize ?? 20);
+              setCurrentPage(extra.action === "sort" ? 1 : (pagination.current ?? 1));
               if (extra.action === "sort") {
                 const active = Array.isArray(sorter) ? sorter[0] : sorter;
                 setSort({ key: String(active?.columnKey ?? ""), order: active?.order });
@@ -922,12 +911,14 @@ function AccountReport({ poolType }: { poolType: string }) {
             scroll={{ x: 1500 }}
             sticky={true}
             pagination={{
-              pageSize: pageSize, // 使用动态 pageSize
+              current: page.current,
+              total: page.paginationTotal,
+              pageSize,
               showSizeChanger: true,
               showQuickJumper: true,
-              showTotal: (total) => t("共 {{total}} 条", { total: total }),
+              showTotal: () => t("共 {{total}} 条", { total: filteredData.length }),
             }}
-            className="custom-table"
+            className="custom-table [&_.ant-table-tbody>tr>td.ant-table-cell]:!py-2"
           />
         </div>
       </div>
