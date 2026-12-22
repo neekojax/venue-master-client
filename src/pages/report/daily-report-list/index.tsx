@@ -22,6 +22,7 @@ import {
   fetchAllDailyStatTaskResult,
   submitAllDailyStatTask,
 } from "@/pages/report/api.tsx";
+import { rackHashrate } from "@/pages/report/machine-rates";
 
 dayjs.extend(isSameOrAfter);
 dayjs.extend(isSameOrBefore);
@@ -33,10 +34,13 @@ interface SubAccountStat {
   theoreticalPower: number;
   power24h: number;
   impactMachine: number;
+  rateMachines?: number;
+  onRackHashRate?: number;
   effectiveRate24h: number;
   totalMachines: number;
   totalFailures: number;
   totalFailuresRate: number;
+  pendingRepairRate?: number;
   failures24h: number;
   shelved?: number;
   failureRate24h: number;
@@ -51,10 +55,13 @@ interface DataType {
   theoreticalPower: number;
   power24h: number;
   impactMachine: number;
+  rateMachines?: number;
+  onRackHashRate?: number;
   effectiveRate24h: number;
   totalMachines: number;
   totalFailures: number;
   totalFailuresRate: number;
+  pendingRepairRate?: number;
   failures24h: number;
   shelved: number;
   failureRate24h: number;
@@ -71,6 +78,7 @@ const metricGroups = {
     "totalMachines",
     "totalFailures",
     "totalFailuresRate",
+    "pendingRepairRate",
     "failures24h",
     "shelved",
     "failureRate24h",
@@ -121,6 +129,8 @@ const formatDailyRecords = (rawList: any[] = []): DataType[] =>
     totalMachines: venue.totalMachines || 0,
     totalFailures: venue.totalFailures || 0,
     impactMachine: venue.impactMachine || 0,
+    rateMachines: venue.rateMachines,
+    onRackHashRate: venue.onRackHashRate,
     failures24h: venue.failures24h || 0,
     shelved: Number(venue.shelved ?? 0),
     failureRate24h: venue.failureRate24h || 0,
@@ -130,6 +140,7 @@ const formatDailyRecords = (rawList: any[] = []): DataType[] =>
     highTemperatureRate: venue.highTemperatureRate || 0,
     subAccountStats: venue.subAccountStats || [],
     totalFailuresRate: venue.totalFailuresRate || 0,
+    pendingRepairRate: venue.pendingRepairRate,
   }));
 
 const App: React.FC = () => {
@@ -219,6 +230,14 @@ const App: React.FC = () => {
       width: 120,
       align: "right",
       render: (value) => `${value.toFixed(2)}%`,
+    },
+    {
+      title: i18nT("待修率"),
+      dataIndex: "pendingRepairRate",
+      key: "pendingRepairRate",
+      align: "right",
+      width: 110,
+      render: (value?: number) => (value == null ? "—" : value.toFixed(2) + "%"),
     },
     {
       title: i18nT("24小时故障数"),
@@ -363,11 +382,17 @@ const App: React.FC = () => {
       width: 120,
       align: "right",
       render: (_, record) => {
-        const rate = record.totalMachines
-          ? ((record.totalFailures / record.totalMachines) * 100).toFixed(2)
-          : "0.00";
-        return <span>{rate}%</span>;
+        return <span>{record.totalFailuresRate.toFixed(2)}%</span>;
       },
+      sorter: (a, b) => a.totalFailuresRate - b.totalFailuresRate,
+    },
+    {
+      title: i18nT("待修率"),
+      dataIndex: "pendingRepairRate",
+      key: "pendingRepairRate",
+      align: "right",
+      width: 110,
+      render: (value?: number) => (value == null ? "—" : value.toFixed(2) + "%"),
     },
     {
       title: i18nT("24小时故障数"),
@@ -604,6 +629,7 @@ const App: React.FC = () => {
       onlineRatio: i18nT("在架有效率"),
       totalFailures: i18nT("总故障数"),
       totalFailuresRate: i18nT("总故障率"),
+      pendingRepairRate: i18nT("待修率"),
       failures24h: i18nT("24小时故障数"),
       shelved: i18nT("24小时上架数"),
       failureRate24h: i18nT("24小时故障率"),
@@ -624,6 +650,7 @@ const App: React.FC = () => {
       onlineRatio: i18nT("在架有效率"),
       totalFailures: i18nT("总故障数"),
       totalFailuresRate: i18nT("总故障率"),
+      pendingRepairRate: i18nT("待修率"),
       failures24h: i18nT("24小时故障数"),
       shelved: i18nT("24小时上架数"),
       failureRate24h: i18nT("24小时故障率"),
@@ -638,20 +665,11 @@ const App: React.FC = () => {
       const translatedData: any = {};
 
       Object.keys(rest).forEach((key) => {
+        if (key === "rateMachines" || key === "onRackHashRate") return;
         const chineseKey = mainDataHeaders[key as keyof typeof mainDataHeaders] || key;
         let value = null;
 
-        if (key == "impactMachine") {
-          value = (
-            ((rest["totalMachines"] - rest["totalFailures"] - rest["impactMachine"]) *
-              rest["theoreticalPower"]) /
-            rest["totalMachines"]
-          ).toFixed(2); // （托管台数-总故障数-不可抗力）*理论算力/托管台数
-          // console.log("impactMachine >> value", value);
-        } else {
-          value = (rest as any)[key];
-        }
-        // value = (rest as any)[key];
+        value = key === "impactMachine" ? rackHashrate(rest).toFixed(2) : (rest as any)[key];
 
         // 为包含rate、Rate、ratio、Ratio的字段添加百分号
         if (key.toLowerCase().includes("rate") || key.toLowerCase().includes("ratio")) {
@@ -674,21 +692,13 @@ const App: React.FC = () => {
         translatedSubAccount[subAccountHeaders.date] = item.date;
         // 转换其他字段
         Object.keys(subAccount).forEach((key) => {
+          if (key === "rateMachines" || key === "onRackHashRate") return;
           const chineseKey = subAccountHeaders[key as keyof typeof subAccountHeaders] || key;
           // let value = (subAccount as any)[key];
 
           let value = null;
 
-          if (key == "impactMachine") {
-            value = (
-              ((subAccount["totalMachines"] - subAccount["totalFailures"] - subAccount["impactMachine"]) *
-                subAccount["theoreticalPower"]) /
-              subAccount["totalMachines"]
-            ).toFixed(2); // （托管台数-总故障数-不可抗力）*理论算力/托管台数
-            // console.log("impactMachine >> value", value);
-          } else {
-            value = (subAccount as any)[key];
-          }
+          value = key === "impactMachine" ? rackHashrate(subAccount).toFixed(2) : (subAccount as any)[key];
 
           // 为包含rate、Rate、ratio、Ratio的字段添加百分号
           // console.log("key.toLowerCase()", key.toLowerCase());

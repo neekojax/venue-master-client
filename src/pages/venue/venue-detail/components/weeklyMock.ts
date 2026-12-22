@@ -33,6 +33,7 @@ export type VenueWeeklyReportItem = {
   outputEfficiency: number;
   forecastHashEfficiency: number;
   averageFailure: number;
+  averageOnlineRatio?: number;
   averageFailureRate: number;
   averagePendingRepair: number;
   averagePendingRepairRate: number;
@@ -62,6 +63,7 @@ export type RawVenueWeeklyReportItem = {
   output_efficiency?: number;
   forecast_hash_efficiency?: number;
   average_failure?: number;
+  average_online_ratio?: number;
   average_failure_rate?: number;
   average_pending_repair?: number;
   average_pending_repair_rate?: number;
@@ -114,6 +116,7 @@ export type WeeklyReportRow = {
   incomeEfficiency: number;
   netEffectiveRate: number;
   faultCount: number;
+  onlineRatio?: number;
   faultRate: number;
   pendingCount: number;
   pendingRate: number;
@@ -260,6 +263,7 @@ export function mapWeeklyReportItemsToRows(items: VenueWeeklyReportItem[]): Week
       incomeEfficiency: item.outputEfficiency,
       netEffectiveRate: item.forecastHashEfficiency,
       faultCount: item.averageFailure,
+      onlineRatio: item.averageOnlineRatio,
       faultRate: item.averageFailureRate,
       pendingCount: item.averagePendingRepair,
       pendingRate: item.averagePendingRepairRate,
@@ -293,6 +297,7 @@ export function normalizeWeeklyReportItem(item: RawVenueWeeklyReportItem): Venue
     outputEfficiency: Number(item.output_efficiency ?? 0),
     forecastHashEfficiency: Number(item.forecast_hash_efficiency ?? 0),
     averageFailure: Number(item.average_failure ?? 0),
+    averageOnlineRatio: item.average_online_ratio,
     averageFailureRate: Number(item.average_failure_rate ?? 0),
     averagePendingRepair: Number(item.average_pending_repair ?? 0),
     averagePendingRepairRate: Number(item.average_pending_repair_rate ?? 0),

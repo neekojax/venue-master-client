@@ -92,16 +92,24 @@ const StatCard: React.FC<{ statistics?: WeeklyReportSummary }> = ({ statistics }
         </div>
         <div className="hidden lg:block w-px bg-slate-100 my-2"></div>
         <div className="flex-[2.5] grid grid-cols-2 md:grid-cols-3 gap-y-10 gap-x-8 xl:gap-x-12 content-center">
-          <StatItem
-            label={t("总故障率")}
-            value={formatPercent(statistics?.TotalFailureRate)}
-            trend={
-              statistics?.WeeklyFailureRateChange ? formatPercent(statistics?.WeeklyFailureRateChange) : ""
-            }
-            goodTrend={(statistics?.WeeklyFailureRateChange ?? 0) < 0}
-            icon={AlertTriangle}
-            color="rose"
-          />
+          <div>
+            <StatItem
+              label={t("总故障率")}
+              value={formatPercent(statistics?.TotalFailureRate)}
+              trend={
+                statistics?.WeeklyFailureRateChange ? formatPercent(statistics?.WeeklyFailureRateChange) : ""
+              }
+              goodTrend={(statistics?.WeeklyFailureRateChange ?? 0) < 0}
+              icon={AlertTriangle}
+              color="rose"
+            />
+            {statistics?.TotalOnlineRatio != null && (
+              <div className="mt-1 text-xs text-slate-500">
+                {t("待修率")} {formatPercent(statistics.TotalPendingRepairRate)} · {t("在架有效率")}{" "}
+                {formatPercent(statistics.TotalOnlineRatio)}
+              </div>
+            )}
+          </div>
           <StatItem
             label={t("高温影响率")}
             value={formatPercent(statistics?.TotalHighTemperatureImpactRate)}

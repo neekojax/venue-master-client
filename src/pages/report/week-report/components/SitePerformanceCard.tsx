@@ -480,6 +480,15 @@ const SitePerformanceCard: React.FC<SitePerformanceCardProps> = ({
                 sorter: (a, b) => a.ForecastHashEfficiency - b.ForecastHashEfficiency,
               },
               {
+                title: t("在架有效率"),
+                dataIndex: "OnlineRatio",
+                key: "OnlineRatio",
+                align: "center",
+                width: 130,
+                render: (value?: number) => (value == null ? "—" : value.toFixed(2) + "%"),
+                sorter: (a, b) => (a.OnlineRatio ?? 0) - (b.OnlineRatio ?? 0),
+              },
+              {
                 title: t("故障数"),
                 dataIndex: "Failure",
                 key: "Failure",
@@ -616,6 +625,7 @@ const SitePerformanceCard: React.FC<SitePerformanceCardProps> = ({
               HashEffectiveRate: "average_hash_effective_rate",
               ForecastHashEfficiency: "forecast_hash_efficiency",
               Failure: "average_failure",
+              OnlineRatio: "average_online_ratio",
               FailureRate: "average_failure_rate",
               PendingRepairRate: "average_pending_repair_rate",
               HighTemperatureImpactRate: "average_high_temperature_impact_rate",

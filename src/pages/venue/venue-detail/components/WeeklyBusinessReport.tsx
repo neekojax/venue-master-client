@@ -86,6 +86,13 @@ function weeklyColumns(weeks?: Map<string, Week>): ColumnsType<WeeklyReportRow> 
       ),
     },
     {
+      title: t("在架有效率"),
+      dataIndex: "onlineRatio",
+      key: "onlineRatio",
+      width: 130,
+      render: (v?: number) => (v == null ? "—" : v.toFixed(2) + "%"),
+    },
+    {
       title: t("故障数"),
       dataIndex: "faultCount",
       key: "faultCount",

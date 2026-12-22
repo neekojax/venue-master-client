@@ -74,6 +74,7 @@ export default function VenueWeeklyReportPage() {
             incomeEfficiency: item.outputEfficiency,
             netEffectiveRate: item.forecastHashEfficiency,
             faultCount: item.averageFailure,
+            onlineRatio: item.averageOnlineRatio,
             faultRate: item.averageFailureRate,
             pendingCount: item.averagePendingRepair,
             pendingRate: item.averagePendingRepairRate,

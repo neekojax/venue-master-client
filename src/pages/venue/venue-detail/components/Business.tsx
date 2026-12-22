@@ -28,6 +28,7 @@ interface SubAccountStat {
   totalMachines: number;
   totalFailures: number;
   totalFailuresRate: number;
+  pendingRepairRate?: number;
   failures24h: number;
   shelved?: number;
   failureRate24h: number;
@@ -47,6 +48,7 @@ interface DailyRecord {
   totalMachines: number;
   totalFailures: number;
   totalFailuresRate: number;
+  pendingRepairRate?: number;
   onlineRatio: number;
   failures24h: number;
   shelved: number;
@@ -171,6 +173,14 @@ const BusinessReport: React.FC<BusinessReportProps> = ({
       ),
     },
     {
+      title: t("待修率"),
+      dataIndex: "pendingRepairRate",
+      key: "pendingRepairRate",
+      align: "right",
+      width: 110,
+      render: (value?: number) => (value == null ? "—" : value.toFixed(2) + "%"),
+    },
+    {
       title: t("24小时故障数"),
       dataIndex: "failures24h",
       key: "failures24h",
@@ -293,6 +303,14 @@ const BusinessReport: React.FC<BusinessReportProps> = ({
           {value.toFixed(2)}%
         </span>
       ),
+    },
+    {
+      title: t("待修率"),
+      dataIndex: "pendingRepairRate",
+      key: "pendingRepairRate",
+      align: "right",
+      width: 110,
+      render: (value?: number) => (value == null ? "—" : value.toFixed(2) + "%"),
     },
     {
       title: t("24小时故障数"),
@@ -473,7 +491,7 @@ const BusinessReport: React.FC<BusinessReportProps> = ({
             columns={dailyColumns}
             dataSource={daily.data}
             pagination={false}
-            scroll={{ x: 1500 }}
+            scroll={{ x: 1610 }}
             sticky={true}
             rowKey={(record) => record.key || record.date}
             expandable={{
@@ -487,6 +505,7 @@ const BusinessReport: React.FC<BusinessReportProps> = ({
                         "onlineRatio",
                         "totalFailures",
                         "totalFailuresRate",
+                        "pendingRepairRate",
                         "failures24h",
                         "failureRate24h",
                         "limitImpactRate",
@@ -505,7 +524,7 @@ const BusinessReport: React.FC<BusinessReportProps> = ({
                     )}
                     dataSource={record.subAccountStats}
                     pagination={false}
-                    scroll={{ x: 1500 }}
+                    scroll={{ x: 1610 }}
                     rowKey="pool_name"
                     size="small"
                   />

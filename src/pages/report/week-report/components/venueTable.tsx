@@ -426,7 +426,15 @@ const VenuePage: React.FC<VenueTableProps> = ({ data, startDate, endDate, onRequ
       render: (value: number) => value?.toFixed(2) + "%",
       sorter: (a, b) => a.forecast_hash_efficiency - b.forecast_hash_efficiency,
     },
-    // 新增字段展示
+    {
+      title: t("在架有效率"),
+      dataIndex: "average_online_ratio",
+      key: "average_online_ratio",
+      align: "center",
+      width: 130,
+      render: (value?: number) => (value == null ? "—" : value.toFixed(2) + "%"),
+      sorter: (a, b) => (a.average_online_ratio ?? 0) - (b.average_online_ratio ?? 0),
+    },
     {
       title: t("故障数"),
       width: 120,

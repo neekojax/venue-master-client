@@ -5,6 +5,7 @@ export interface VenueStats {
   power24h: number;
   effectiveRate24h: number;
   totalMachines: number;
+  rateMachines?: number;
   totalFailures: number;
   failures24h: number;
   failureRate24h: number;

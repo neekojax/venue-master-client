@@ -13,6 +13,7 @@ import { formatHashrate } from "@/utils/num";
 
 import { t as i18nT } from "@/locales";
 import { fetchEfficiencyMachineStat } from "@/pages/report/api.tsx";
+import { machineRate } from "@/pages/report/machine-rates";
 // 必须扩展 dayjs，否则会报 “不存在属性”
 dayjs.extend(isSameOrAfter);
 dayjs.extend(isSameOrBefore);
@@ -30,7 +31,7 @@ interface DataType {
   TotalFailure: number;
   NewFailure: number;
   NewFailureRate: number;
-  CumulativeOutput?: number;
+  TotalFailureRate: number;
   Category?: string;
 }
 
@@ -181,14 +182,12 @@ const App: React.FC = () => {
     },
     {
       title: i18nT("总故障率"),
-      dataIndex: "TotalFailure",
-      key: "TotalFailure",
+      dataIndex: "TotalFailureRate",
+      key: "TotalFailureRate",
       width: 120,
       align: "right",
-      render: (value: number, record: DataType) => {
-        return `${((value / record.TotalMachine) * 100).toFixed(2)}%`;
-      },
-      sorter: (a, b) => a.TotalFailure - b.TotalFailure,
+      render: (value: number) => value.toFixed(2) + "%",
+      sorter: (a, b) => a.TotalFailureRate - b.TotalFailureRate,
     },
     {
       // title: "24小时故障数",
@@ -246,12 +245,11 @@ const App: React.FC = () => {
                 TotalFailure: Number(machine.TotalFailure) || 0,
                 NewFailure: Number(machine.NewFailure) || 0,
                 NewFailureRate:
-                  machine.NewFailureRate != null
-                    ? Number(machine.NewFailureRate)
-                    : machine.TotalMachine
-                      ? (Number(machine.NewFailure) / Number(machine.TotalMachine)) * 100
-                      : 0,
-                CumulativeOutput: power.CumulativeOutput != null ? Number(power.CumulativeOutput) : undefined,
+                  machine.NewFailureRate ??
+                  machineRate(machine.NewFailure, machine.RateMachines ?? machine.TotalMachine),
+                TotalFailureRate:
+                  machine.TotalFailureRate ??
+                  machineRate(machine.TotalFailure, machine.RateMachines ?? machine.TotalMachine),
               });
             });
           } else {
@@ -267,7 +265,9 @@ const App: React.FC = () => {
               TotalFailure: Number(item.TotalFailure) || 0,
               NewFailure: Number(item.NewFailure) || 0,
               NewFailureRate: Number(item.NewFailureRate) || 0,
-              CumulativeOutput: item.CumulativeOutput != null ? Number(item.CumulativeOutput) : undefined,
+              TotalFailureRate:
+                item.TotalFailureRate ??
+                machineRate(item.TotalFailure, item.RateMachines ?? item.TotalMachine),
               Category: item.Category,
             });
           }
@@ -318,7 +318,7 @@ const App: React.FC = () => {
       Efficiency: i18nT("24小时有效率"),
       DailyOutput: i18nT("日产出(BTC)"),
       TotalFailure: i18nT("总故障数"),
-      CumulativeOutput: i18nT("总故障数率"),
+      TotalFailureRate: i18nT("总故障率"),
       NewFailure: i18nT("新增故障台数"),
       NewFailureRate: i18nT("新增故障台数率"),
     };
@@ -329,13 +329,7 @@ const App: React.FC = () => {
       Object.keys(item).forEach((key) => {
         const chineseKey = (mainDataHeaders as any)[key] || key;
         let value = (item as any)[key];
-        // 处理 TotalFailureRate 特殊情况
-        if (key === "CumulativeOutput") {
-          value =
-            typeof value === "number"
-              ? `${((item.TotalFailure / item.TotalMachine) * 100).toFixed(2)}%`
-              : value;
-        } else if (key === "TheoreticalHashrate") {
+        if (key === "TheoreticalHashrate") {
           value = typeof value === "number" ? formatHashrate(value, "PH") : value;
         } else if (
           key.toLowerCase().includes("rate") ||

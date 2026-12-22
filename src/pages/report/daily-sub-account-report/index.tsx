@@ -21,6 +21,7 @@ import { AccountName } from "@/pages/mining/components/account-name";
 import { TransferDirection } from "@/pages/mining/components/transfer-flow";
 import { dailyTransferPage, venueCell } from "@/pages/mining/components/transfer-rows";
 import { fetchSubAccountDailyReport } from "@/pages/report/api.tsx";
+import { machineRate } from "@/pages/report/machine-rates";
 
 const ownerName = (owner: number) => [t("自营"), t("客户"), t("合资"), t("转入")][owner] ?? "—";
 interface DataType {
@@ -45,6 +46,7 @@ interface DataType {
   power24h: number;
   effectiveRate24h: number;
   totalMachines: number;
+  rateMachines: number;
   totalFailures: number;
   onlineMachines: number;
   impactMachine: number;
@@ -323,6 +325,12 @@ function AccountReport({ poolType }: { poolType: string }) {
                   <div>
                     <b>{t("托管台数：")}</b>
                     {record.totalMachines}
+                    {record.rateMachines !== record.totalMachines && (
+                      <div>
+                        {t("分成前托管台数")}{" "}
+                        {record.rateMachines.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                      </div>
+                    )}
                   </div>
                   <div>
                     <b>{t("理论算力：")}</b>
@@ -404,11 +412,7 @@ function AccountReport({ poolType }: { poolType: string }) {
       width: 100,
       align: "right",
       render: (val, record) => {
-        if (Number(record.totalMachines) === 0) {
-          return <span>0%</span>;
-        }
-        const total_gzl = ((val / record.totalMachines) * 100).toFixed(2);
-        return <span>{`${total_gzl}%`}</span>;
+        return <span>{machineRate(val, record.rateMachines).toFixed(2)}%</span>;
       },
     },
     {
@@ -652,6 +656,7 @@ function AccountReport({ poolType }: { poolType: string }) {
               power24h: venue.power24h || 0,
               effectiveRate24h: venue.effectiveRate24h || 0, // 转换为小数形式
               totalMachines: venue.totalMachines || 0,
+              rateMachines: venue.rateMachines ?? venue.totalMachines ?? 0,
               totalFailures: venue.totalFailures || 0,
               impactMachine: venue.impactMachine || 0,
               onlineMachines: venue.onlineMachines || 0,
@@ -737,12 +742,7 @@ function AccountReport({ poolType }: { poolType: string }) {
           : item.forecastHashEfficiency.toFixed(2) + "%",
       总故障台数: item.ownerType === 3 ? "—" : item.totalFailures.toLocaleString(),
       总故障率:
-        item.ownerType === 3
-          ? "—"
-          : Number(item.totalFailures) > 0 && Number(item.totalMachines) > 0
-            ? ((Number(item.totalFailures) / Number(item.totalMachines)) * 100).toFixed(2) + "%"
-            : "0%",
-      // 总故障率: ((item.totalFailures / item.totalMachines) * 100).toFixed(2) + "%",
+        item.ownerType === 3 ? "—" : machineRate(item.totalFailures, item.rateMachines).toFixed(2) + "%",
       "24小时故障数": item.ownerType === 3 ? "—" : item.failures24h.toLocaleString(),
       "24小时故障率": item.ownerType === 3 ? "—" : item.failureRate24h.toFixed(2) + "%",
       "在架理论算力（E）": item.ownerType === 3 ? "—" : item.onRackHashRate.toFixed(8),

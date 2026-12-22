@@ -26,6 +26,7 @@ import { getLanguage, t } from "@/locales";
 import ResizableHeaderCell from "@/pages/custody-statistics/statistics/components/ResizableHeaderCell";
 import { SiteTableName } from "@/pages/mining/SiteTableName";
 import { fetchDailyReport } from "@/pages/report/api.tsx";
+import { dailyRates, rackHashrate } from "@/pages/report/machine-rates";
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -48,6 +49,13 @@ interface DataType {
   totalFailuresT2: number;
   effectiveRateT3: number;
   totalMachines: number;
+  rateMachines?: number;
+  rateMachinesT2?: number;
+  totalFailuresRate?: number;
+  totalFailuresRateT2?: number;
+  pendingRepairRate?: number;
+  pendingRepairRateT2?: number;
+  onRackHashRate?: number;
   onlineRatio: number;
   totalFailures: number;
   failures24h: number;
@@ -138,7 +146,7 @@ function isUseT2(record: DataType, reportDate: string) {
 function renderFailureRateCell(text: number, record: DataType, reportDate: string) {
   const useT2 = isUseT2(record, reportDate);
   const failureCount = useT2 ? record.totalFailuresT2 : text;
-  const rateStr = ((failureCount / record.totalMachines) * 100).toFixed(2);
+  const rateStr = dailyRates(record, useT2).failure.toFixed(2);
   const isHighRate = parseFloat(rateStr) > 10;
 
   return (
@@ -457,6 +465,12 @@ const App: React.FC = () => {
                       <b>{t("托管台数：")}</b>
                       {record.totalMachines}
                     </div>
+                    {record.rateMachines != null && record.rateMachines !== record.totalMachines && (
+                      <div>
+                        <b>{t("分成前托管台数")} </b>
+                        {record.rateMachines.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                      </div>
+                    )}
                     <div>
                       <b>{t("理论算力：")}</b>
                       {record.theoreticalPower}
@@ -562,7 +576,7 @@ const App: React.FC = () => {
       width: 150,
       align: "center",
       render: (text, record) => {
-        const failureRate = (record.totalFailuresT2 / record.totalMachines) * 100;
+        const failureRate = dailyRates(record, true).failure;
         const isHighRate = failureRate > 10; // 故障率超过20%标红
 
         return (
@@ -601,7 +615,7 @@ const App: React.FC = () => {
           </div>
         );
       },
-      sorter: (a, b) => a.failureRateT2 - b.failureRateT2,
+      sorter: (a, b) => dailyRates(a, true).failure - dailyRates(b, true).failure,
     },
     {
       title: t("待修数/占比"),
@@ -612,7 +626,7 @@ const App: React.FC = () => {
       render: (value, record) => {
         const useT2 = isUseT2(record, reportDate);
         const pendingRepairNum = useT2 ? record.pendingRepairT2 : value;
-        const repairRate = ((pendingRepairNum / record.totalMachines) * 100).toFixed(2);
+        const repairRate = dailyRates(record, useT2).pending.toFixed(2);
         const isHighRate = parseFloat(repairRate) > 10; // 待修率超过5%标红
         return (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
@@ -665,8 +679,8 @@ const App: React.FC = () => {
         );
       },
       sorter: (a, b) => {
-        const rateA = (Number(a.pendingRepair) / Number(a.totalMachines)) * 100;
-        const rateB = (Number(b.pendingRepair) / Number(b.totalMachines)) * 100;
+        const rateA = dailyRates(a, isUseT2(a, reportDate)).pending;
+        const rateB = dailyRates(b, isUseT2(b, reportDate)).pending;
         return rateA - rateB;
       },
     },
@@ -768,6 +782,13 @@ const App: React.FC = () => {
               totalFailuresT2: venue.totalFailuresT2 || 0,
               pendingRepairT2: venue.pendingRepairT2 || 0,
               totalMachines: venue.totalMachines || 0,
+              rateMachines: venue.rateMachines,
+              rateMachinesT2: venue.rateMachinesT2,
+              totalFailuresRate: venue.totalFailuresRate,
+              totalFailuresRateT2: venue.totalFailuresRateT2,
+              pendingRepairRate: venue.pendingRepairRate,
+              pendingRepairRateT2: venue.pendingRepairRateT2,
+              onRackHashRate: venue.onRackHashRate,
               onlineRatio: venue.onlineRatio || 0,
               totalFailures: venue.totalFailures || 0,
               failures24h: venue.failures24h || 0,
@@ -818,6 +839,9 @@ const App: React.FC = () => {
             totalFailures24h: summary.totalFailures24h || 0,
             totalImpactOutput: summary.totalImpactOutput || 0,
             totalMachines: summary.totalMachines || 0,
+            totalFailureRate: summary.totalFailureRate,
+            totalPendingRepairRate: summary.totalPendingRepairRate,
+            totalOnlineRatio: summary.totalOnlineRatio,
             totalPower24h: summary.totalPower24h || 0,
             totalPowerImpact: summary.totalPowerImpact || 0,
             totalTheoreticalPower: summary.totalTheoreticalPower || 0,
@@ -899,11 +923,8 @@ const App: React.FC = () => {
       // "T-2日有效率": item.effectiveRateT2.toFixed(2) + "%",
       // "T-3日有效率": item.effectiveRateT3.toFixed(2) + "%",
       托管台数: item.totalMachines.toLocaleString(),
-      在架有效率: item.transferIncomplete ? "—" : item.effectiveRate24h.toFixed(2) + "%",
-      "在架算力(E)": (
-        ((item.totalMachines - item.totalFailuresT1 - item.impactMachine) * item.theoreticalPower) /
-        item.totalMachines
-      ).toFixed(6),
+      在架有效率: item.transferIncomplete ? "—" : item.onlineRatio.toFixed(2) + "%",
+      "在架算力(E)": rackHashrate({ ...item, totalFailures: item.totalFailuresT1 }).toFixed(6),
       // 总故障台数: item.totalFailures.toLocaleString(),
       "24小时故障数": item.failures24h.toLocaleString(),
       "24小时上架数": item.shelved.toLocaleString(),
@@ -912,17 +933,13 @@ const App: React.FC = () => {
       "T-1故障数": isUseT2(item, reportDate)
         ? item.totalFailuresT2.toLocaleString()
         : item.totalFailuresT1.toLocaleString(),
-      "T-1故障率": isUseT2(item, reportDate)
-        ? `${((item.totalFailuresT2 / item.totalMachines) * 100).toFixed(2)}%`
-        : `${((item.totalFailuresT1 / item.totalMachines) * 100).toFixed(2)}%`,
+      "T-1故障率": dailyRates(item, isUseT2(item, reportDate)).failure.toFixed(2) + "%",
       "T-2故障数": item.totalFailuresT2.toLocaleString(),
-      "T-2故障率": `${((item.totalFailuresT2 / item.totalMachines) * 100).toFixed(2)}%`,
-      // "T-2故障情况": `${item.totalFailuresT2.toLocaleString()} 台 (${item.failureRateT2.toFixed(2)}%)`,
-      // "T-3日故障率": item.failureRateT3.toFixed(2) + "%",
+      "T-2故障率": dailyRates(item, true).failure.toFixed(2) + "%",
       待修数: isUseT2(item, reportDate)
         ? item.pendingRepairT2.toLocaleString()
         : item.pendingRepair.toLocaleString(),
-      待修情况: `${((Number(item.pendingRepair) / item.totalMachines) * 100).toFixed(2)}%`,
+      待修情况: dailyRates(item, isUseT2(item, reportDate)).pending.toFixed(2) + "%",
       "影响算力（E）": item.transferIncomplete ? "—" : item.powerImpact.toFixed(8),
       影响占比: item.transferIncomplete ? "—" : item.impactRatio.toFixed(2) + "%",
       "影响产出（BTC）": item.transferIncomplete ? "—" : item.outputImpact.toFixed(8),
@@ -1174,7 +1191,31 @@ const App: React.FC = () => {
                   <span className="text-[11px] font-bold text-slate-400 ml-1.5 uppercase">{t("台")}</span>
                 </div>
                 <div className="text-[10px] text-slate-400 font-bold truncate mt-2 uppercase tracking-tighter">
-                  {t("总故障数 {{value}}", { value: (statistics.totalFailures24h || 0).toLocaleString() })}
+                  <Tooltip
+                    title={
+                      statistics.totalFailureRate != null && (
+                        <>
+                          <div>
+                            {t("总故障率")} {statistics.totalFailureRate.toFixed(2)}%
+                          </div>
+                          <div>
+                            {t("待修率")} {statistics.totalPendingRepairRate.toFixed(2)}%
+                          </div>
+                          <div>
+                            {t("在架有效率")} {statistics.totalOnlineRatio.toFixed(2)}%
+                          </div>
+                        </>
+                      )
+                    }
+                  >
+                    <span>
+                      {t("总故障数 {{value}}", {
+                        value: (statistics.totalFailures24h || 0).toLocaleString(),
+                      })}
+                      {statistics.totalFailureRate != null &&
+                        " · " + statistics.totalFailureRate.toFixed(2) + "%"}
+                    </span>
+                  </Tooltip>
                 </div>
               </div>
             </div>

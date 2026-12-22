@@ -2,6 +2,8 @@
 export interface WeeklyReportSummary {
   TotalHashEffectiveRate?: number;
   TotalFailureRate?: number;
+  TotalPendingRepairRate?: number;
+  TotalOnlineRatio?: number;
   TotalHighTemperatureImpactRate?: number;
   TotalLimitImpactRate?: number;
   TotalLowPowerImpactRate?: number;
@@ -71,6 +73,7 @@ export interface DailyData {
   LimitImpactPower: number; // 限电影响算力
   LimitImpactRate: number; // 限电影响率（%）
   Failure: number; // 故障数量
+  OnlineRatio?: number;
   FailureRate: number; // 故障率（%）
   PendingRepair: number; // 待维修数量
   PendingRepairRate: number; // 待维修率（%）
@@ -119,6 +122,7 @@ export interface DataItem {
   average_power_24h: number; // 平均24小时算力
   average_hash_effective_rate: number; // 平均算力有效率（%）
   average_overclock_hash_effective_rate?: number; // 平均变频后24H有效率（%）
+  average_online_ratio?: number;
   average_failure_rate: number; // 平均故障率（%）
   average_high_temperature_impact_rate: number; // 平均高温影响率（%）
   average_limit_impact_rate: number; // 平均限电影响率（%）

@@ -95,7 +95,7 @@ const App: React.FC<{ stats: VenueStats; loading: boolean }> = ({ stats, loading
       // const shangjia = data.totalEstimateOnRackMachines; // 估计在线机器数
       const failures = stats.totalFailures || 0; // 故障机器数
       // const zaixian = stats.onlineMachines || 0; // 在线机器数
-      const total = stats.totalMachines || 0; // 总机器数
+      const total = stats.rateMachines ?? stats.totalMachines ?? 0; // 故障占比按全场台数绘制
 
       // 调试信息
       // console.log("图表数据:", { total, shangjia, zaixian, stats });

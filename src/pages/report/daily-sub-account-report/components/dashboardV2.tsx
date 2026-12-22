@@ -17,6 +17,7 @@ import SiteStockWithNote from "@/components/tooltip/SiteStockWithNote.jsx";
 import EfficiencyGauge from "./gauge";
 
 import { t } from "@/locales";
+import { machineRate } from "@/pages/report/machine-rates";
 
 const MultiProgress = (props: { values: number[]; colors: string[] }) => {
   const { values, colors } = props;
@@ -106,7 +107,8 @@ const App: React.FC<{ data: any; loading: boolean }> = ({ data, loading }) => {
   const chartInstance = useRef<EChartsType | null>(null);
   // const chartRef = useRef<EChartsType | null>(null);
 
-  const guzhanglv = (data.totalFailures24h / data.totalMachines) * 100;
+  const guzhanglv =
+    data.totalFailureRate ?? machineRate(data.totalFailures24h, data.rateMachines ?? data.totalMachines);
   const yingxiangZhanbi = (data.totalPowerImpact / data.totalTheoreticalPower) * 100;
   // let youxiaosuanli = 0
   useEffect(() => {
@@ -117,7 +119,7 @@ const App: React.FC<{ data: any; loading: boolean }> = ({ data, loading }) => {
       // const shangjia = data.totalEstimateOnRackMachines; // 估计在线机器数
       // const zaixian = data.totalEstimateOnlineMachines; // 估计离线机器数
       const guzhang = data.totalFailures24h; // 故障数
-      const total = data.totalMachines; //其他机器数
+      const total = data.rateMachines ?? data.totalMachines ?? 0;
 
       const option = {
         tooltip: { trigger: "item" },
@@ -143,7 +145,7 @@ const App: React.FC<{ data: any; loading: boolean }> = ({ data, loading }) => {
             label: { show: false },
             data: [
               { value: guzhang, name: t("故障数"), itemStyle: { color: "red" } }, //rgb(246, 15, 15)
-              { value: total - guzhang, name: t("故障数"), itemStyle: { color: "transparent" } },
+              { value: Math.max(0, total - guzhang), name: t("故障数"), itemStyle: { color: "transparent" } },
             ],
           },
           // {
@@ -195,7 +197,7 @@ const App: React.FC<{ data: any; loading: boolean }> = ({ data, loading }) => {
                   <CloseCircleOutlined style={{ color: "red", fontSize: 16, marginRight: "10px" }} />
                   <span>
                     {t("故障率：{{value}}%", {
-                      value: ((data.totalFailures24h / data.totalMachines) * 100)?.toFixed(2),
+                      value: guzhanglv.toFixed(2),
                     })}
                   </span>
                 </span>,

@@ -685,6 +685,7 @@
   "固定到左侧": "Pin to Left",
   "国家不能为空": "Country cannot be empty",
   "在架": "On Shelf",
+  "分成前托管台数": "Hosted machines before sharing",
   "在架有效率": "Listed Effective Rate",
   "在架有效率：{{value}}%": "Listed Effective Rate: {{value}}%",
   "在架理论算力：": "Listed Theoretical Hashrate:",
