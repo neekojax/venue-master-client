@@ -12,8 +12,7 @@ export const UTILITY_TOOLS: UtilityTool[] = [
     icon: <Database className="w-6 h-6 text-purple-500" />,
     // color: "bg-purple-50",
     // isSystem: true,
-    // 地址来自后端下发的运行时配置（见 utils/runtime-config.ts），构建期 .env 仅作兜底
-    url: getAssetAppUrl() || "https://asset.datastring.cc/",
+    url: getAssetAppUrl(),
   },
 
   {
@@ -47,7 +46,7 @@ export const UTILITY_TOOLS: UtilityTool[] = [
     icon: <Wrench className="w-6 h-6 text-rose-500" />,
     // color: "bg-rose-50",
     // isSystem: true,
-    url: getMaintenanceAppUrl() || "https://repair.datastring.cc/",
+    url: getMaintenanceAppUrl(),
   },
   {
     id: "btc-explorer",

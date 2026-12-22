@@ -6,7 +6,7 @@ export interface RuntimeConfig {
   assetAppUrl?: string;
   /** 维修管理系统前端地址 */
   maintenanceAppUrl?: string;
-  /** 环境标识（uat/prd），仅用于排障 */
+  /** 部署环境（uat/prd），同一构建包可在不同环境使用 */
   env?: string;
 }
 
@@ -29,12 +29,15 @@ export function getCookieDomain(): string {
   return getRuntimeConfig().cookieDomain || import.meta.env.VITE_COOKIE_DOMAIN || "";
 }
 
-/** 资产系统前端地址：后端配置优先，其次构建期 .env */
+// UAT 构建包发布到正式环境时，后端未提供跳转地址也不能回退到 UAT 链接。
 export function getAssetAppUrl(): string {
-  return getRuntimeConfig().assetAppUrl || import.meta.env.VITE_ASSET_APP_URL || "";
+  const { assetAppUrl, env } = getRuntimeConfig();
+  if (env === "prd") return assetAppUrl || "https://mining-asset.ecohash.com/";
+  return assetAppUrl || import.meta.env.VITE_ASSET_APP_URL;
 }
 
-/** 维修管理系统前端地址：后端配置优先，其次构建期 .env */
 export function getMaintenanceAppUrl(): string {
-  return getRuntimeConfig().maintenanceAppUrl || import.meta.env.VITE_MAINTENANCE_APP_URL || "";
+  const { maintenanceAppUrl, env } = getRuntimeConfig();
+  if (env === "prd") return maintenanceAppUrl || "https://mining-repair.ecohash.com/";
+  return maintenanceAppUrl || import.meta.env.VITE_MAINTENANCE_APP_URL;
 }
