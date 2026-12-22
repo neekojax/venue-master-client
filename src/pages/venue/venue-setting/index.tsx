@@ -15,6 +15,7 @@ import { Button, Form, Grid, Input, InputNumber, message, Modal, Select, Table, 
 import { recordFormModal } from "@/components/edit-modal/appearance";
 import { FormSection } from "@/components/edit-modal/form-section";
 import ExcelUpload from "@/components/excel-upload";
+import { useGoogleSheets } from "./GoogleSheets";
 import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 import useAuthRedirect from "@/hooks/useAuthRedirect.ts";
 import { useSelector, useSettingsStore } from "@/stores";
@@ -110,6 +111,7 @@ const VenueManagement: React.FC = () => {
   const { allows } = useOrganizationPermissions();
   const canCreate = allows("venue:create");
   const canEdit = allows("venue:update");
+  const sheets = useGoogleSheets(poolType, canEdit, allows("venue:manage"));
   const canImport = allows("power-consumption:import");
 
   // 按矿池 ID 把账户的租赁状态补到场地列表。
@@ -400,6 +402,12 @@ const VenueManagement: React.FC = () => {
   ];
   if (canEdit) {
     columns.push({
+      title: t("Google 表格"),
+      key: "googleSheet",
+      width: 218,
+      render: (_, record) => sheets.cell(record.id, record.venue_name),
+    });
+    columns.push({
       title: t("操作"),
       key: "action",
       width: 72,
@@ -511,14 +519,20 @@ const VenueManagement: React.FC = () => {
             icon={<SyncOutlined />}
             loading={venuesQuery.isFetching || mainPoolsQuery.isFetching || backupPoolsQuery.isFetching}
             onClick={() =>
-              Promise.all([venuesQuery.refetch(), mainPoolsQuery.refetch(), backupPoolsQuery.refetch()])
+              Promise.all([
+                venuesQuery.refetch(),
+                mainPoolsQuery.refetch(),
+                backupPoolsQuery.refetch(),
+                ...(canEdit ? [sheets.query.refetch()] : []),
+              ])
             }
           >
             {t("刷新")}
           </Button>
         </div>
-        {(canCreate || canImport) && (
+        {(canCreate || canImport || canEdit) && (
           <div className="venue-list__actions">
+            {sheets.toolbar}
             {canCreate && (
               <Button size="middle" type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
                 {t("新增场地")}
@@ -541,7 +555,7 @@ const VenueManagement: React.FC = () => {
         columns={columns}
         dataSource={filteredVenues}
         rowKey="id"
-        scroll={{ x: venueNameColumnWidth + 804 + (canEdit ? 72 : 0) }}
+        scroll={{ x: venueNameColumnWidth + 804 + (canEdit ? 290 : 0) }}
         pagination={{
           current: currentPage,
           pageSize,
@@ -555,6 +569,7 @@ const VenueManagement: React.FC = () => {
         }}
       />
 
+      {sheets.modal}
       <Modal
         {...recordFormModal}
         title={currentVenue ? t("编辑场地") : t("新增场地")}

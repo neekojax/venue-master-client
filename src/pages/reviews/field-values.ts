@@ -27,6 +27,7 @@ const actions: Labels = {
 };
 const specialOperations: Labels = {
   "mining-account.add-backup": "添加备用矿池",
+  "venue.google-sheet": "修改 Google 表格配置",
   "venue.slack": "修改场地 Slack 配置",
   "role-access.delete": "停用角色",
   "role-access.permissions": "修改角色权限",
@@ -68,7 +69,12 @@ const account = {
   ownertype: { 0: "自营", 1: "客户", 2: "合资", 3: "转入" },
   status: { 0: "关机", 1: "活跃", 2: "已撤场", 3: "入库" },
 };
-const venue = { operationmode: { 1: "代管", 2: "托管" } };
+const sheetModes = { 0: "关闭同步", 1: "定时同步", 2: "仅手动同步", 3: "继承组织默认" };
+const venue = {
+  faultsyncmode: sheetModes,
+  eventsyncmode: sheetModes,
+  operationmode: { 1: "代管", 2: "托管" },
+};
 const timeline = {
   ...frequency,
   iscloudpower: { 0: "正常", 1: "云算力", 2: "租赁算力（整条为租赁）", 3: "含租赁算力", 4: "待撤场" },
