@@ -3,6 +3,8 @@ import { InfoCircleOutlined } from "@ant-design/icons";
 import { Tooltip } from "antd";
 import { Activity, TrendingDown, TrendingUp } from "lucide-react";
 
+import styles from "../landing.module.css";
+
 import { t } from "@/locales";
 import { fetchTotalLastHashStatus, fetchTotalRealTimeStatus } from "@/pages/mining/api.tsx";
 
@@ -15,9 +17,9 @@ interface MetricRowProps {
 }
 
 const MetricRow: React.FC<MetricRowProps> = ({ label, value, trend, trendValue, highlight }) => (
-  <div className="flex justify-between items-center py-2.5 border-b border-slate-50 last:border-0">
+  <div className="flex flex-1 justify-between items-center gap-2 py-[3px] border-b border-slate-50 last:border-0">
     <span className="text-sm text-slate-500 font-medium">{label}</span>
-    <div className="flex items-center gap-3">
+    <div className="flex shrink-0 items-center gap-2">
       <span className={`text-sm font-bold ${highlight ? "text-slate-900" : "text-slate-700"}`}>{value}</span>
       {trend && (
         <span
@@ -76,33 +78,31 @@ const MiningPoolCard: React.FC<MiningPoolCardProps> = ({ poolType }) => {
 
   if (loading) {
     return (
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 h-full flex flex-col animate-pulse">
-        <div className="flex justify-between items-center mb-6">
+      <div className={`${styles.card} animate-pulse`}>
+        <div className="flex justify-between items-center">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-slate-100 rounded-lg"></div>
             <div className="w-24 h-6 bg-slate-100 rounded"></div>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-4 mb-6">
-          {/* 数字、间距和单位约占 10.5rem。窄指标格为第二行单位留出与实卡相同的高度。 */}
+        <div className="grid grid-cols-2 gap-3">
           {[0, 1].map((tile) => (
             <div
               key={tile}
-              className="rounded-xl border border-transparent bg-slate-100 p-4 [container-type:inline-size]"
+              className={`${styles.tile} rounded-xl border border-transparent bg-slate-100`}
               aria-hidden="true"
             >
-              <div className="mb-1.5 h-4" />
+              <div className="mb-1 h-4" />
               <div className="h-8" />
-              <div className="mt-2 hidden h-5 [@container(max-width:10.5rem)]:block" />
             </div>
           ))}
         </div>
-        <div className="mb-6 rounded-xl border border-transparent bg-slate-100 p-4">
-          <div className="h-20" />
+        <div className="rounded-xl border border-transparent bg-slate-100 py-1.5">
+          <div className={styles.gauge} />
         </div>
         <div className="flex flex-1 flex-col justify-center">
           {[0, 1, 2, 3].map((row) => (
-            <div key={row} className="border-b border-transparent py-2.5 last:border-0">
+            <div key={row} className="flex-1 border-b border-transparent py-[3px] last:border-0">
               <div className="h-5 rounded bg-slate-100" />
             </div>
           ))}
@@ -112,8 +112,8 @@ const MiningPoolCard: React.FC<MiningPoolCardProps> = ({ poolType }) => {
   }
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 h-full flex flex-col hover:shadow-md transition-shadow duration-300">
-      <div className="flex justify-between items-center mb-6">
+    <div className={styles.card}>
+      <div className="flex justify-between items-center">
         <div className="flex items-center gap-3">
           <div className="p-2.5 bg-blue-50 rounded-xl ring-1 ring-blue-100/50">
             <Activity size={20} className="text-blue-600" />
@@ -125,10 +125,13 @@ const MiningPoolCard: React.FC<MiningPoolCardProps> = ({ poolType }) => {
       </div>
 
       {/* Main Stats */}
-      <div className="grid grid-cols-2 gap-4 mb-6">
-        <div className="bg-slate-50/80 p-4 rounded-2xl border border-slate-100 hover:border-blue-200 transition-colors group">
-          <div className="text-xs text-slate-500 mb-1.5 font-semibold uppercase tracking-wider group-hover:text-blue-600 transition-colors flex items-center gap-1.5">
+      <div className="grid grid-cols-2 gap-3">
+        <div
+          className={`${styles.tile} [container-type:inline-size] bg-slate-50/80 rounded-2xl border border-slate-100 hover:border-blue-200 transition-colors group`}
+        >
+          <div className="text-xs text-slate-500 mb-1 font-semibold group-hover:text-blue-600 transition-colors flex items-center gap-1">
             <span>{t("实时总算力")}</span>
+            <span className="hidden font-normal [@container(max-width:10.5rem)]:inline">PH/s</span>
             <Tooltip
               title={
                 <span style={{ fontSize: 11, lineHeight: 1.6, letterSpacing: 0.2 }}>
@@ -141,10 +144,10 @@ const MiningPoolCard: React.FC<MiningPoolCardProps> = ({ poolType }) => {
               <InfoCircleOutlined style={{ fontSize: 12, cursor: "pointer" }} />
             </Tooltip>
           </div>
-          <div className="text-2xl font-bold text-slate-900 flex items-center gap-2 flex-wrap">
+          <div className="text-2xl font-bold text-slate-900 flex items-center gap-x-1.5 flex-wrap">
             <span>{realTimeStatus?.totalCurrentHashRate}</span>
             <span className="text-sm font-normal text-slate-500 flex items-center gap-1">
-              PH/s
+              <span className="[@container(max-width:10.5rem)]:hidden">PH/s</span>
               <Tooltip
                 title={
                   <span style={{ fontSize: 11, lineHeight: 1.6, letterSpacing: 0.2 }}>
@@ -159,9 +162,12 @@ const MiningPoolCard: React.FC<MiningPoolCardProps> = ({ poolType }) => {
             </span>
           </div>
         </div>
-        <div className="bg-slate-50/80 p-4 rounded-2xl border border-slate-100 hover:border-blue-200 transition-colors group">
-          <div className="text-xs text-slate-500 mb-1.5 font-semibold uppercase tracking-wider group-hover:text-blue-600 transition-colors flex items-center gap-1.5">
+        <div
+          className={`${styles.tile} [container-type:inline-size] bg-slate-50/80 rounded-2xl border border-slate-100 hover:border-blue-200 transition-colors group`}
+        >
+          <div className="text-xs text-slate-500 mb-1 font-semibold group-hover:text-blue-600 transition-colors flex items-center gap-1">
             <span>{t("理论算力")}</span>
+            <span className="hidden font-normal [@container(max-width:10.5rem)]:inline">PH/s</span>
             <Tooltip
               title={
                 <span style={{ fontSize: 11, lineHeight: 1.6, letterSpacing: 0.2 }}>
@@ -175,10 +181,10 @@ const MiningPoolCard: React.FC<MiningPoolCardProps> = ({ poolType }) => {
               <InfoCircleOutlined style={{ fontSize: 12, cursor: "pointer" }} />
             </Tooltip>
           </div>
-          <div className="text-2xl font-bold text-slate-900 flex items-center gap-2 flex-wrap">
+          <div className="text-2xl font-bold text-slate-900 flex items-center gap-x-1.5 flex-wrap">
             <span>{realTimeStatus?.totalTheoreticalHashrate}</span>
             <span className="text-sm font-normal text-slate-500 flex items-center gap-1">
-              PH/s
+              <span className="[@container(max-width:10.5rem)]:hidden">PH/s</span>
               <Tooltip
                 title={t("总理论算力: {{value}} PH/s", {
                   value: realTimeStatus?.totalRawTheoreticalHashrate,
@@ -192,8 +198,8 @@ const MiningPoolCard: React.FC<MiningPoolCardProps> = ({ poolType }) => {
       </div>
 
       {/* Main Compliance Circle */}
-      <div className="flex items-center gap-6 mb-6 bg-gradient-to-r from-blue-50 to-white p-4 rounded-2xl border border-blue-100">
-        <div className="relative w-20 h-20 flex-shrink-0">
+      <div className="flex items-center gap-4 bg-gradient-to-r from-blue-50 to-white px-3 py-1.5 rounded-2xl border border-blue-100">
+        <div className={`${styles.gauge} relative shrink-0`}>
           <svg className="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
             <path
               className="text-blue-100"

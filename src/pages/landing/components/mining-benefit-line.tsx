@@ -3,6 +3,8 @@ import * as echarts from "echarts";
 import { Inbox, TrendingUp } from "lucide-react";
 import { ReactEcharts } from "@/components/react-echarts";
 
+import styles from "../landing.module.css";
+
 import { t as i18nT } from "@/locales";
 import { fetchMiningBenefitLine } from "@/pages/landing/api.ts";
 
@@ -144,8 +146,8 @@ const MiningBenefitCard = ({ poolType }) => {
 
   if (loading) {
     return (
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 h-full flex flex-col animate-pulse">
-        <div className="flex justify-between items-center mb-6">
+      <div className={`${styles.card} animate-pulse`}>
+        <div className="flex flex-wrap items-center justify-between gap-1">
           <div className="w-40 h-8 bg-slate-100 rounded"></div>
           <div className="w-32 h-8 bg-slate-100 rounded"></div>
         </div>
@@ -155,16 +157,16 @@ const MiningBenefitCard = ({ poolType }) => {
   }
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 h-full flex flex-col hover:shadow-md transition-shadow duration-300">
-      <div className="flex justify-between items-center mb-6">
+    <div className={styles.card}>
+      <div className="flex flex-wrap items-center justify-between gap-1">
         <div className="flex items-center gap-2">
           <div className="p-1.5 bg-orange-50 rounded-lg ring-1 ring-orange-100/50">
             <TrendingUp size={18} className="text-orange-600" />
           </div>
           <h2 className="text-lg font-bold text-slate-800 tracking-tight">{i18nT("收益+支出")}</h2>
         </div>
-        <div className="flex items-center gap-4">
-          <div className="hidden xl:flex gap-3 text-xs font-medium">
+        <div className="flex items-center gap-2 2xl:gap-4">
+          <div className="hidden xl:flex gap-1 2xl:gap-3 text-xs font-medium">
             <div className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
             </div>
@@ -180,7 +182,7 @@ const MiningBenefitCard = ({ poolType }) => {
               <button
                 key={t}
                 onClick={() => setTimeFrame(t)}
-                className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${
+                className={`px-1.5 min-[1360px]:px-2 2xl:px-3 py-1 text-xs font-medium rounded-md transition-all ${
                   timeFrame === t
                     ? "bg-white text-blue-600 shadow-sm ring-1 ring-black/5"
                     : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/50"
@@ -193,7 +195,7 @@ const MiningBenefitCard = ({ poolType }) => {
         </div>
       </div>
 
-      <div className="flex-1 w-full min-h-[250px]">
+      <div className="flex-1 w-full min-h-0">
         {data.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-slate-400">
             <div className="p-4 bg-slate-50 rounded-full mb-3">

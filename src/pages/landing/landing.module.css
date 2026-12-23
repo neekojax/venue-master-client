@@ -1,0 +1,68 @@
+.dashboard {
+  --card-padding: 16px;
+  --section-gap: 12px;
+  --tile-padding: 10px;
+  --gauge-size: 68px;
+}
+
+.summary {
+  min-width: 0;
+}
+
+.trend {
+  min-width: 0;
+  height: 360px;
+}
+
+.card {
+  @apply flex h-full flex-col rounded-2xl border border-slate-200 bg-white shadow-sm transition-shadow duration-300 hover:shadow-md;
+  padding: var(--card-padding);
+  gap: var(--section-gap);
+}
+
+.card h2 {
+  margin: 0;
+  line-height: 24px;
+}
+
+.card p {
+  margin: 0;
+}
+
+.tile {
+  padding: var(--tile-padding) 12px;
+}
+
+.gauge {
+  width: var(--gauge-size);
+  height: var(--gauge-size);
+}
+
+/* 三列时扣除顶栏 64px 和内容区上下各 16px。首排按内容增高，剩余空间留给趋势图。 */
+@media (min-width: 1280px) {
+  .dashboard {
+    min-height: min(calc(100dvh - 96px), 976px);
+    grid-template-rows: auto minmax(220px, 1fr);
+    --card-padding: clamp(16px, 2dvh, 20px);
+    --section-gap: clamp(8px, 4dvh - 21px, 20px);
+    --tile-padding: clamp(8px, 2dvh - 6px, 16px);
+    --gauge-size: clamp(64px, 5dvh + 26px, 80px);
+  }
+
+  .summary {
+    min-height: clamp(344px, 50dvh - 12px, 520px);
+  }
+
+  .trend {
+    /* 日志数量和图表上一次渲染的高度不应撑大网格。 */
+    contain: size;
+    height: auto;
+  }
+}
+
+@media (min-width: 1280px) and (max-height: 719px) {
+  .dashboard {
+    --card-padding: 14px;
+    --tile-padding: 6px;
+  }
+}

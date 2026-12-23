@@ -21,6 +21,8 @@ import { ROUTE_PATHS } from "@/constants/common";
 import { useSelector, useSettingsStore } from "@/stores";
 import { getTimeDifference } from "@/utils/date";
 
+import styles from "../landing.module.css";
+
 import { t } from "@/locales";
 import { fetchEventLogWithFilter } from "@/pages/venue/api.tsx";
 
@@ -64,7 +66,7 @@ const LogItem: React.FC<LogItemProps> = ({
         : "text-slate-500 bg-slate-100 border-slate-200";
 
   return (
-    <div className="flex items-center gap-3 py-3 border-b border-slate-50 last:border-0 hover:bg-slate-50/50 rounded-lg px-2 transition-colors cursor-default group">
+    <div className="flex items-center gap-3 py-2 border-b border-slate-50 last:border-0 hover:bg-slate-50/50 rounded-lg px-2 transition-colors cursor-default group">
       <Tooltip title={eventTypeLabel} placement="top">
         <div className={`p-1.5 rounded-full ring-1 ring-inset transition-colors ${toneStyles[tone]}`}>
           {icon}
@@ -185,15 +187,15 @@ const SystemActivityCard = () => {
 
   if (loading) {
     return (
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 h-full flex flex-col animate-pulse">
-        <div className="flex justify-between items-center mb-4">
+      <div className={`${styles.card} animate-pulse`}>
+        <div className="flex justify-between items-center">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-slate-100 rounded-lg"></div>
             <div className="w-24 h-6 bg-slate-100 rounded"></div>
           </div>
         </div>
-        <div className="space-y-4 flex-1 mt-4">
-          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => (
+        <div className="space-y-4 flex-1 min-h-0 overflow-hidden">
+          {[1, 2, 3, 4, 5, 6, 7].map((i) => (
             <div key={i} className="flex gap-4">
               <div className="w-8 h-8 rounded-full bg-slate-100"></div>
               <div className="flex-1 h-8 bg-slate-100 rounded"></div>
@@ -205,8 +207,8 @@ const SystemActivityCard = () => {
   }
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 h-full flex flex-col hover:shadow-md transition-shadow duration-300">
-      <div className="flex justify-between items-center mb-4">
+    <div className={styles.card}>
+      <div className="flex justify-between items-center">
         <div className="flex items-center gap-3">
           <div className="p-2.5 bg-blue-50 rounded-xl ring-1 ring-blue-100/50">
             <Scroll size={20} className="text-blue-600" />
