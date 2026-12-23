@@ -1,0 +1,129 @@
+.footer {
+  --nav-strong: #fff;
+  --nav-muted: #aabdd2;
+  --nav-hover: #102c47;
+  flex: none;
+  border-top: 1px solid #1e3246;
+  padding: 10px 8px max(10px, env(safe-area-inset-bottom));
+}
+
+:global(.dark) .footer {
+  --nav-strong: #edf2fb;
+  --nav-muted: #adbad1;
+  --nav-hover: #202b3d;
+  border-color: #2e3747;
+}
+
+.trigger {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 14px 6px 6px;
+  font-family: inherit;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--nav-strong);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.trigger:hover,
+.trigger[aria-expanded="true"] {
+  background: var(--nav-hover);
+}
+
+.trigger:focus-visible {
+  outline: 2px solid #6ab1ff;
+  outline-offset: 1px;
+}
+
+.avatar {
+  display: grid;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  color: #96cbff;
+  background: #10375e;
+  border: 1px solid #22517e;
+  border-radius: 50%;
+}
+
+.identity {
+  flex: 1;
+  min-width: 0;
+  color: var(--nav-muted);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.identity strong {
+  display: block;
+  overflow: hidden;
+  margin-bottom: 2px;
+  color: var(--nav-strong);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 21px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.chevron {
+  flex: none;
+  color: var(--nav-muted);
+  transition: transform 150ms ease;
+}
+
+.trigger[aria-expanded="true"] .chevron,
+.standalone .chevron {
+  transform: rotate(180deg);
+}
+
+.standalone .trigger[aria-expanded="true"] .chevron {
+  transform: none;
+}
+
+.footer[data-collapsed="true"] {
+  padding-inline: 5px;
+}
+
+.footer[data-collapsed="true"] .trigger {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+/* 无侧栏的场地账号在顶栏左侧保留个人操作。 */
+.standalone {
+  --nav-strong: #172239;
+  --nav-muted: #576982;
+  --nav-hover: #edf3fa;
+  max-width: 190px;
+  min-width: 0;
+}
+
+:global(.dark) .standalone {
+  --nav-strong: #fff;
+  --nav-muted: #bbb;
+  --nav-hover: #102c47;
+}
+
+.popup :global(.ant-dropdown-menu) {
+  min-width: 191px;
+  padding: 6px;
+  border-radius: 10px;
+}
+
+.popup :global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item) {
+  min-height: 38px;
+  padding-inline: 10px;
+}
+
+@media (pointer: coarse) {
+  .popup :global(.ant-dropdown-menu) :global(.ant-dropdown-menu-item) {
+    min-height: 44px;
+  }
+}

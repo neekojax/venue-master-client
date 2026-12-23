@@ -18,6 +18,7 @@ import { Layout, Menu, type MenuProps, Tooltip } from "antd";
 import { FileText, ShieldCheck, Waves, Wrench } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 import logo from "../../../public/logo_middle.png";
+import UserAvatar from "./user-avatar";
 import { ROUTE_PATHS } from "@/constants/common";
 import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 import { useSelector, useSettingsStore } from "@/stores";
@@ -47,6 +48,8 @@ const findSelectedKeys = (items: MenuProps["items"], pathname: string, path: str
   travel(items, pathname, path);
   return { selectedKeys, openKeys };
 };
+
+const utilityDividerClass = "!mx-4 !mb-2 !border-white/15 first:hidden last:hidden";
 
 const SiderItems = (
   permissionIds: string,
@@ -255,11 +258,13 @@ const SiderItems = (
         // },
       ],
     },
+    { type: "divider" as const, key: "before-utility", className: `${utilityDividerClass} !mt-5` },
     {
       key: ROUTE_PATHS.utility,
       icon: <Wrench className="sidebar-tool-icon" size={18} />,
       label: t("实用工具", { context: "nav" }),
     },
+    { type: "divider" as const, key: "after-utility", className: `${utilityDividerClass} !mt-2` },
     {
       key: ROUTE_PATHS.rbacCenter,
       icon: <ShieldCheck className="sidebar-tool-icon" size={18} />,
@@ -296,7 +301,12 @@ const SiderItems = (
   ].filter((item) => !item.hidden);
 };
 
-export default function SiderBar() {
+interface SiderBarProps {
+  visible: boolean;
+  onProfileAction?: () => void;
+}
+
+export default function SiderBar({ visible, onProfileAction }: SiderBarProps) {
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -376,13 +386,11 @@ export default function SiderBar() {
       collapsible
       collapsed={collapsed}
       theme={isDarkMode ? "dark" : "light"}
-      className="h-screen overflow-auto !sticky top-0 left-0 start-0"
-      style={{
-        width: "265px !important",
-      }}
+      className="h-screen !sticky top-0 left-0 start-0 [&>.ant-layout-sider-children]:flex [&>.ant-layout-sider-children]:flex-col"
+      style={{ display: visible ? undefined : "none" }}
     >
       <Link
-        className="font-bold text-xl hover:text-current h-20 flex justify-center items-center gap-2 text-nowrap "
+        className="font-bold text-xl hover:text-current h-20 shrink-0 flex justify-center items-center gap-2 text-nowrap"
         to="/"
       >
         <div className="h-20 flex items-center px-4 bg-slate-900/40 border-b border-white/10">
@@ -403,7 +411,6 @@ export default function SiderBar() {
           )}
         </div>
       </Link>
-      {/* <div className="aside"> */}
       <Menu
         theme={isDarkMode ? "dark" : "light"}
         mode="inline"
@@ -411,7 +418,7 @@ export default function SiderBar() {
         selectedKeys={isAuthzCenter ? [authzTab] : selectedKeys}
         openKeys={openKeys ?? selectedParents}
         onOpenChange={setOpenKeys}
-        className="!border-e-0"
+        className="!border-e-0 flex-1 min-h-0 overflow-y-auto"
         onClick={({ key }) => {
           if (isAuthzCenter) {
             if (key === "back") navigate(location.state?.authzReturnTo || ROUTE_PATHS.landing);
@@ -430,7 +437,7 @@ export default function SiderBar() {
           }
         }}
       />
-      {/* </div> */}
+      <UserAvatar collapsed={collapsed} onNavigate={onProfileAction} />
     </Layout.Sider>
   );
 }

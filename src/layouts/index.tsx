@@ -29,6 +29,7 @@ export default function MainLayout() {
   const [suanlilv, setSuanlilv] = useState<any>({});
   const { collapsed } = useSettingsStore(useSelector(["collapsed"]));
   const [isSidebarVisible, setIsSidebarVisible] = useState(false); // 状态管理 SiderBar 显示与否
+  const showNavigation = localStorage.getItem("user_access_level") !== "special";
   const isMobile = useMediaQuery({ query: "(max-width: 768px)" });
   const location = useLocation();
   const actor = localStorage.getItem("user_id") ?? "";
@@ -191,14 +192,21 @@ export default function MainLayout() {
     <>
       <AppHelmet />
       <Layout>
-        {localStorage.getItem("user_access_level") != "special" && isSidebarVisible && <SiderBar />}{" "}
-        {/* 根据状态显示 SiderBar */}
+        {/* 窄屏隐藏侧栏时保留个人中心挂载，登录后的邮箱验证仍可弹出。 */}
+        {showNavigation && (
+          <SiderBar
+            visible={isSidebarVisible}
+            onProfileAction={isMobile ? () => setIsSidebarVisible(false) : undefined}
+          />
+        )}
         <Layout>
           <Layout.Header
             id="app-header-bar"
             className="flex items-center sticky top-0 z-[999] pl-0 bg-white dark:bg-[#001529]"
           >
-            {isMobile ? (
+            {!showNavigation ? (
+              <UserAvatar standalone />
+            ) : isMobile ? (
               // 手机端按钮
               <Button
                 type="text"
@@ -217,12 +225,12 @@ export default function MainLayout() {
                 className="mr-2"
               />
             )}
-            {localStorage.getItem("user_access_level") != "special" && <Breadcrumb />}
+            {showNavigation && <Breadcrumb />}
             <Flex gap={12} className="ml-auto items-center">
               {/*<CustomSkin />*/}
               {/*<ThemeSwitch />*/}
               {/* <NetworkEfficiencyCard value={12345} /> */}
-              {localStorage.getItem("user_access_level") != "special" && (
+              {showNavigation && (
                 <>
                   <NetworkEfficiencyCard
                     title={t("昨日全网产出效率：")}
@@ -234,7 +242,6 @@ export default function MainLayout() {
               )}
               {actor && <ReviewBell key={notificationScope} actor={actor} organization={poolType || ""} />}
               <LanguageSwitch />
-              <UserAvatar />
             </Flex>
           </Layout.Header>
           {gate.scope !== scopeKey ? (
