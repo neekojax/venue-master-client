@@ -520,3 +520,13 @@
 .data-summary-container .bg-white > .shadow-sm {
   border: solid 1px #e5e5e5 !important;
 }
+
+/* React Query 的小岛只作展示。隐藏按钮以跳过键盘焦点，保留外层容器承接点击。 */
+.tsqd-open-btn-container > .tsqd-open-btn {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.tsqd-open-btn-container > .tsqd-open-btn > svg {
+  visibility: visible;
+}
