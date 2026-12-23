@@ -9,8 +9,8 @@ export const logsRoute: RouteObject = {
   element: <Outlet />,
   HydrateFallback: ProgressBar,
   handle: {
-    title: t("用户操作日志"),
-    crumb: () => <Link to={ROUTE_PATHS.logs}>{t("用户操作日志")}</Link>,
+    title: t("操作日志"),
+    crumb: () => <Link to={ROUTE_PATHS.logs}>{t("操作日志")}</Link>,
   },
   children: [
     {
@@ -21,7 +21,6 @@ export const logsRoute: RouteObject = {
       HydrateFallback: ProgressBar,
       handle: {
         title: t("操作日志"),
-        crumb: () => <Link to={ROUTE_PATHS.logs}>{t("操作日志")}</Link>,
       },
     },
     {

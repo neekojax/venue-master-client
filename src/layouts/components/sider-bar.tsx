@@ -15,7 +15,7 @@ import {
   UserSwitchOutlined,
 } from "@ant-design/icons"; //<RadiusSettingOutlined />
 import { Layout, Menu, type MenuProps, Tooltip } from "antd";
-import { FileText, ShieldCheck, Waves, Wrench } from "lucide-react";
+import { FileText, ShieldCheck, ShieldUser, Waves, Wrench } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 import logo from "../../../public/logo_middle.png";
 import UserAvatar from "./user-avatar";
@@ -49,8 +49,6 @@ const findSelectedKeys = (items: MenuProps["items"], pathname: string, path: str
   return { selectedKeys, openKeys };
 };
 
-const utilityDividerClass = "!mx-4 !mb-2 !border-white/15 first:hidden last:hidden";
-
 const SiderItems = (
   permissionIds: string,
   permissionRoutes: string,
@@ -83,6 +81,22 @@ const SiderItems = (
     // console.log(permissionRoutes);
     return !routerArr.includes(route);
   };
+
+  const systemItems = [
+    {
+      key: ROUTE_PATHS.rbacCenter,
+      icon: <ShieldUser className="sidebar-tool-icon" size={18} />,
+      label: t("权限管理", { context: "nav" }),
+      hidden: hasPermission(ROUTE_PATHS.rbacCenter),
+    },
+    {
+      key: ROUTE_PATHS.logs,
+      icon: <FileText className="sidebar-tool-icon" size={18} />,
+      label: t("操作日志", { context: "nav" }),
+      hidden: hasPermission(ROUTE_PATHS.logs),
+    },
+  ].filter((item) => !item.hidden);
+
   return [
     {
       icon: <HomeOutlined />,
@@ -258,24 +272,27 @@ const SiderItems = (
         // },
       ],
     },
-    { type: "divider" as const, key: "before-utility", className: `${utilityDividerClass} !mt-5` },
+    {
+      type: "group" as const,
+      key: "system-management",
+      className: "[&>.ant-menu-item-group-title]:!p-0",
+      label: (
+        <span className="block px-7 pt-4 pb-1 text-[13px] font-medium leading-5 text-slate-400 [.ant-menu-inline-collapsed_&]:hidden">
+          {t("系统管理", { context: "nav" })}
+        </span>
+      ),
+      hidden: systemItems.length === 0,
+      children: systemItems,
+    },
+    {
+      type: "divider" as const,
+      key: "before-utility",
+      className: "!mx-4 !mt-5 !mb-2 !border-white/15 first:hidden",
+    },
     {
       key: ROUTE_PATHS.utility,
       icon: <Wrench className="sidebar-tool-icon" size={18} />,
       label: t("实用工具", { context: "nav" }),
-    },
-    { type: "divider" as const, key: "after-utility", className: `${utilityDividerClass} !mt-2` },
-    {
-      key: ROUTE_PATHS.rbacCenter,
-      icon: <ShieldCheck className="sidebar-tool-icon" size={18} />,
-      label: t("权限管理", { context: "nav" }),
-      hidden: hasPermission(ROUTE_PATHS.rbacCenter),
-    },
-    {
-      key: ROUTE_PATHS.logs,
-      icon: <FileText className="sidebar-tool-icon" size={18} />,
-      label: t("操作日志", { context: "nav" }),
-      hidden: hasPermission(ROUTE_PATHS.logs),
     },
 
     // {
@@ -378,7 +395,10 @@ export default function SiderBar({ visible, onProfileAction }: SiderBarProps) {
     };
   }, []);
 
-  const { selectedKeys, openKeys: selectedParents } = findSelectedKeys(itemList, location.pathname);
+  const menuPath = location.pathname.startsWith(`${ROUTE_PATHS.logs}/`)
+    ? ROUTE_PATHS.logs
+    : location.pathname;
+  const { selectedKeys, openKeys: selectedParents } = findSelectedKeys(itemList, menuPath);
 
   return (
     <Layout.Sider

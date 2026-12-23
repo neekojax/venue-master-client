@@ -20,6 +20,7 @@ import { utilityRoute } from "@/router/modules/utility.tsx";
 import { venueRoute, waterCoolingRoute } from "@/router/modules/venue.tsx";
 
 import { auditNavigation, enterAuditPage } from "@/helper/auditAction";
+import { t } from "@/locales";
 import RouteErrorPage from "@/pages/not-found/errorElement";
 
 const routes: RouteObject[] = [
@@ -58,8 +59,10 @@ const routes: RouteObject[] = [
       poolHashHistoryRoute,
       custodyMenuRoute,
       utilityRoute,
-      rbacCenterRoute,
-      logsRoute,
+      {
+        handle: { crumb: () => t("系统管理") },
+        children: [rbacCenterRoute, logsRoute],
+      },
       {
         path: ROUTE_PATHS.reviews + "/:id",
         lazy: async () => ({ Component: (await import("@/pages/reviews/request-page")).default }),
