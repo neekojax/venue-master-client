@@ -12,5 +12,6 @@ export const utilityRoute: RouteObject = {
   HydrateFallback: ProgressBar,
   handle: {
     title: t("实用工具"),
+    crumb: () => t("实用工具"),
   },
 };

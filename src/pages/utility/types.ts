@@ -1,17 +1,17 @@
-// Import React to provide the React namespace for types like ReactNode
-import React from "react";
+import type { ReactNode } from "react";
 
 export interface NavItem {
   id: string;
   label: string;
-  icon: React.ReactNode;
+  icon: ReactNode;
   children?: NavItem[];
 }
 
 export interface UtilityTool {
   id: string;
   name: string;
-  icon: string | React.ReactNode;
+  icon: ReactNode;
+  iconClass: string;
   url: string;
   description: string;
 }
