@@ -15,7 +15,14 @@ import type {
 
 import { t } from "@/locales";
 
-// 预测接口公开读取，无需维修账号或运营系统 Token。
+// 查询直连维修系统，独立于运营系统的登录请求和同源告警写入。
+const queryClient = axios.create({
+  baseURL: "https://repair.datastring.cc/api/fault-predictions",
+  timeout: 20000,
+  withCredentials: false,
+});
+
+// 告警修改沿用原来的同源地址。
 const client = axios.create({
   baseURL: "/api/fault-predictions",
   timeout: 20000,
@@ -65,7 +72,7 @@ function config(scope: Scope, params: object = {}, signal?: AbortSignal) {
 }
 async function get<T>(scope: Scope, path: string, params?: object, signal?: AbortSignal): Promise<T> {
   try {
-    return unwrap<T>((await client.get(path, config(scope, params, signal))).data);
+    return unwrap<T>((await queryClient.get(path, config(scope, params, signal))).data);
   } catch (error) {
     throw errorFrom(error);
   }

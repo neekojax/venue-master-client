@@ -47,4 +47,4 @@ VITE_DEV_PROXY_TARGET=http://localhost:8080
 
 UAT 页面启动时加载 `/admin-api/runtime-config.js`。登录 Cookie 的共享域、资产系统和维修系统的跳转地址优先取后端返回值，字段为空时回退到 `.env.uat`。Cookie 域的兜底值为空，因此默认只在当前主机生效。主 API 始终使用同域的 `/admin-api`。[运行时配置读取代码](./src/utils/runtime-config.ts)
 
-故障预测另走 `/api/fault-predictions`。本地 Vite 将它转发到 `http://127.0.0.1:8090`，部署后由站点网关将这条路径转发到维修服务。[故障预测接入说明](./src/pages/fault-machine-monitor/prediction/README.md)
+故障预测查询直连 `https://repair.datastring.cc/api/fault-predictions`，告警修改仍走同源 `/api/fault-predictions/alerts/:id`。[故障预测接入说明](./src/pages/fault-machine-monitor/prediction/README.md)
