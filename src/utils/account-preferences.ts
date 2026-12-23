@@ -1,3 +1,5 @@
+import { LANGUAGE_STORAGE_KEY } from "@/locales";
+
 const lastSitePrefix = "hashrate-comparison:last-site:";
 
 export function getLoginAccountId() {
@@ -32,9 +34,9 @@ export function saveComparisonSite(key: string, siteCode: string) {
 }
 
 export function clearLoginSessionStorage() {
-  // 仅保留按账号和组织隔离的场地偏好，登录和权限数据沿用原有清理行为。
+  // 保留界面语言和按账号、组织隔离的场地偏好，清除登录和权限数据。
   for (const key of Object.keys(localStorage)) {
-    if (!key.startsWith(lastSitePrefix)) localStorage.removeItem(key);
+    if (key !== LANGUAGE_STORAGE_KEY && !key.startsWith(lastSitePrefix)) localStorage.removeItem(key);
   }
   sessionStorage.clear();
 }

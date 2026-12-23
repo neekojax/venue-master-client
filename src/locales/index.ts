@@ -71,9 +71,9 @@ export function t(key: string, options?: TOptions): string {
   return i18n.t(key, options);
 }
 
-/** 切换语言：持久化 + 切换 i18next/dayjs + 刷新页面（保证所有非 hook 的 t() 生效） */
-export function setLanguage(lang: Language) {
-  if (lang === getLanguage()) return;
+/** 默认刷新以更新模块顶层的翻译。登录页切换时保留表单，进入系统时再加载。 */
+export function setLanguage(lang: Language, { reload = true } = {}) {
+  if (lang === getLanguage() && lang === i18n.language) return;
   try {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, lang);
   } catch {
@@ -82,5 +82,5 @@ export function setLanguage(lang: Language) {
   i18n.changeLanguage(lang);
   syncDayjsLocale(lang);
   syncDocumentLang(lang);
-  window.location.reload();
+  if (reload) window.location.reload();
 }
