@@ -21,6 +21,7 @@ export default function UserAvatar({ collapsed, standalone, onNavigate }: UserAv
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const username = localStorage.getItem("user") || localStorage.getItem("username") || t("用户");
+  const [initial] = username.trim().toUpperCase();
   const verification = useEmailVerification(username);
   const title = t("个人中心");
   const items: MenuProps["items"] = [
@@ -74,8 +75,8 @@ export default function UserAvatar({ collapsed, standalone, onNavigate }: UserAv
             aria-label={`${title} · ${username}`}
             title={collapsed ? `${title} · ${username}` : username}
           >
-            <span className={styles.avatar}>
-              <UserRound size={18} aria-hidden="true" />
+            <span className={styles.avatar} aria-hidden="true">
+              {standalone || !initial ? <UserRound size={18} /> : initial}
             </span>
             {!collapsed && (
               <>

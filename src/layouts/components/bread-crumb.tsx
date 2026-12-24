@@ -19,5 +19,7 @@ export default function Breadcrumb() {
     items.push({ title: t(adminSections[section]) });
   }
 
-  return <AntdBreadcrumb items={[{ title: <Link to={ROUTE_PATHS.landing}>{t("首页")}</Link> }, ...items]} />;
+  return (
+    <AntdBreadcrumb items={[{ title: <Link to={ROUTE_PATHS.landing}>{t("运营总览")}</Link> }, ...items]} />
+  );
 }

@@ -11,6 +11,6 @@ export const landingRoute: RouteObject = {
   }),
   HydrateFallback: ProgressBar,
   handle: {
-    title: t("首页"),
+    title: t("运营总览"),
   },
 };
