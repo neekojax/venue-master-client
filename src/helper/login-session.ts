@@ -42,7 +42,7 @@ export function endLogin(login: string) {
 
 // 同源标签页共同串行处理凭证替换。没有 Web Locks 时仍在页面内串行，服务端执行版本校验。
 let tail: Promise<void> = Promise.resolve();
-export function withSessionLock<T>(run: () => Promise<T>): Promise<T> {
+export async function withSessionLock<T>(run: () => Promise<T>): Promise<T> {
   if (navigator.locks) return navigator.locks.request("ops:login-session", run);
   const next = tail.then(run, run);
   tail = next.then(
