@@ -66,12 +66,12 @@ const routes: RouteObject[] = [
       {
         path: ROUTE_PATHS.reviews + "/:id",
         lazy: async () => ({ Component: (await import("@/pages/reviews/request-page")).default }),
-        handle: { title: "申请详情" },
+        handle: { title: t("申请详情"), crumb: () => t("申请详情") },
       },
       {
         path: ROUTE_PATHS.reviews,
         lazy: async () => ({ Component: (await import("@/pages/reviews")).default }),
-        handle: { title: "变更审核" },
+        handle: { title: t("变更审核"), crumb: () => t("变更审核") },
       },
     ],
   },

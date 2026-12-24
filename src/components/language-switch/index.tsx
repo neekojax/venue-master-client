@@ -19,13 +19,15 @@ export default function LanguageSwitch() {
 
   return (
     <Dropdown menu={{ items, selectedKeys: [current] }} trigger={["click"]} placement="bottomRight">
-      <div
+      <button
+        type="button"
         title="Language / 语言"
-        className="flex items-center gap-1.5 rounded-full bg-blue-50/70 px-2.5 py-1.5 cursor-pointer hover:bg-blue-100/70 transition-colors text-sm font-medium text-slate-700"
+        aria-label="Language / 语言"
+        className="flex min-h-8 items-center gap-1.5 rounded-full bg-blue-50/70 px-2.5 py-1.5 cursor-pointer hover:bg-blue-100/70 transition-colors text-sm font-medium text-slate-700"
       >
         <GlobalOutlined style={{ color: "#2d8cf0" }} />
-        <span className="hidden sm:block">{current === "en" ? "EN" : "中文"}</span>
-      </div>
+        <span className="hidden min-[375px]:block">{current === "en" ? "EN" : "中文"}</span>
+      </button>
     </Dropdown>
   );
 }

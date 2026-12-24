@@ -1,3 +1,5 @@
+export const APP_HEADER_HEIGHT = 64;
+
 export const ROUTE_PATHS = {
   login: "/login",
   user: "/user", // 用户中心～修改密码

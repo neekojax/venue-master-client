@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { InfoCircleOutlined } from "@ant-design/icons";
 import { Alert, Spin, Table, Tag, Tooltip } from "antd";
 import ResizableHeaderCell from "./ResizableHeaderCell";
+import { APP_HEADER_HEIGHT } from "@/constants/common";
 import { useSelector, useSettingsStore } from "@/stores";
 import { formatAmount } from "@/utils/num";
 
@@ -809,7 +810,7 @@ export default function CustodyStatisticsMonthTable({
             }
             columns={columns}
             dataSource={filteredData}
-            sticky={{ offsetHeader: 64 }}
+            sticky={{ offsetHeader: APP_HEADER_HEIGHT }}
             scroll={{ x: "max-content", y: scrollY ?? 480 }}
             style={{ marginTop: "15px", width: "100%" }}
           />

@@ -1,20 +1,22 @@
-// import { useLocation } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { GlobalOutlined } from "@ant-design/icons";
 import { Select } from "antd";
 import { ROUTE_PATHS } from "@/constants/common";
-import { useSelector } from "@/stores";
-import { setPoolType, useSettingsStore } from "@/stores"; // 引入自定义选择器
+import { setPoolType, useSelector, useSettingsStore } from "@/stores";
 
-const { Option } = Select;
+import styles from "./header.module.css";
+
+import { t } from "@/locales";
 
 export default function PoolSelect() {
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
   const navigate = useNavigate();
+  // Select 内部的搜索框在鼠标选择后也会匹配 :focus-visible。
+  const [mouseFocus, setMouseFocus] = useState(false);
 
   const handleChange = (value: string) => {
-    setPoolType(value); // 更新语言
+    setPoolType(value);
     navigate(ROUTE_PATHS.landing);
   };
 
@@ -34,7 +36,6 @@ export default function PoolSelect() {
     const handlePermissionUpdated = (evt: Event) => {
       const e = evt as CustomEvent<any>;
       const groups = e.detail?.groups;
-      // console.log("groups", groups);
       if (Array.isArray(groups)) {
         setOrgs(groups); // 不做排序，保持后端返回的原顺序
       }
@@ -61,51 +62,31 @@ export default function PoolSelect() {
     };
   }, []);
 
-  // const fallback = ["CANGO", "NS", "ND1", "ND2", "KZ", "LN"];
-  // const fallback = [];
-  const list = orgs.length ? orgs : [];
-  const options = list.map((org) => ({
-    value: org === "CANGO" ? "CANG" : org,
-    label: org,
-  }));
+  const options = useMemo(
+    () => orgs.map((org) => ({ value: org === "CANGO" ? "CANG" : org, label: org })),
+    [orgs],
+  );
 
   // 监听 options 和 poolType，如果当前 poolType 不在选项列表中，则默认选中第一个并更新全局状态
   useEffect(() => {
-    if (options.length > 0) {
-      // console.log("options", options);
-      // console.log("poolType", poolType);
-      const isValid = options.some((opt) => opt.value === poolType);
-      if (!isValid) {
-        setPoolType(options[0].value);
-      }
+    if (options.length && !options.some((opt) => opt.value === poolType)) {
+      setPoolType(options[0].value);
     }
-  }, [orgs, poolType]);
-
-  // 如果当前路径是 /report/daily/sub-account，只保留 LN、ND
-  // const filteredOptions =
-  //   location.pathname === "/report/daily/sub-account"
-  //     ? allOptions.filter((opt) => ["LN", "ND1", "ND2", "KZ"].includes(opt.value))
-  //     : allOptions;
+  }, [options, poolType]);
 
   return (
     <Select
+      aria-label={t("切换组织")}
+      className={`custom-select ${styles.organization}`}
+      data-mouse-focus={mouseFocus}
+      onMouseDown={() => setMouseFocus(true)}
+      onKeyDown={() => setMouseFocus(false)}
+      onBlur={() => setMouseFocus(false)}
+      suffixIcon={<GlobalOutlined />}
+      size="middle"
       value={poolType}
       onChange={handleChange}
-      suffixIcon={<GlobalOutlined />}
-      className="custom-select header-custom-select"
-      style={{
-        backgroundColor: "transparent",
-        border: "none",
-        boxShadow: "none",
-        color: "#fff",
-      }}
-      size="middle"
-    >
-      {options.map((opt) => (
-        <Option key={opt.value} value={opt.value}>
-          {opt.label}
-        </Option>
-      ))}
-    </Select>
+      options={options}
+    />
   );
 }

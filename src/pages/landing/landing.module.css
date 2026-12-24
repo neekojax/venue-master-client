@@ -38,10 +38,10 @@
   height: var(--gauge-size);
 }
 
-/* 三列时扣除顶栏 64px 和内容区上下各 16px。首排按内容增高，剩余空间留给趋势图。 */
+/* 三列时扣除顶栏和内容区上下各 16px。首排按内容增高，剩余空间留给趋势图。 */
 @media (min-width: 1280px) {
   .dashboard {
-    min-height: min(calc(100dvh - 96px), 976px);
+    min-height: min(calc(100dvh - var(--app-header-height) - 32px), 976px);
     grid-template-rows: auto minmax(220px, 1fr);
     --card-padding: clamp(16px, 2dvh, 20px);
     --section-gap: clamp(8px, 4dvh - 21px, 20px);

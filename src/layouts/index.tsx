@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import { useMediaQuery } from "react-responsive";
 import { Link, matchPath, Outlet, useLocation } from "react-router-dom";
-import { MenuFoldOutlined, MenuUnfoldOutlined } from "@ant-design/icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { Button, Flex, Layout, Result, Spin } from "antd";
+import { Layout, Result, Spin } from "antd";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { AppHelmet } from "@/components/helmet";
 import LanguageSwitch from "@/components/language-switch";
 import Breadcrumb from "./components/bread-crumb";
@@ -11,11 +11,12 @@ import Content from "./components/main-content";
 import NetworkEfficiencyCard from "./components/NetworkEfficiencyCard.tsx";
 import SiderBar from "./components/sider-bar";
 import UserAvatar from "./components/user-avatar";
-import { ROUTE_PATHS } from "@/constants/common";
+import { APP_HEADER_HEIGHT, ROUTE_PATHS } from "@/constants/common";
 import { organizationPermissionQuery } from "@/hooks/use-organization-permissions";
 import useAuthRedirect from "@/hooks/useAuthRedirect.ts";
-import { setCollapsed, useSelector, useSettingsStore } from "@/stores";
-import { setPoolType } from "@/stores"; // 引入自定义选择器
+import { setCollapsed, setPoolType, useSelector, useSettingsStore } from "@/stores";
+
+import styles from "./components/header.module.css";
 
 import PoolTypeSelect from "@/layouts/components/pool-type-select.tsx";
 import { t } from "@/locales";
@@ -24,10 +25,7 @@ import { CoolingLoading } from "@/pages/venue/water-cooling/CoolingLoading";
 
 export default function MainLayout() {
   useAuthRedirect();
-  const { poolType } = useSettingsStore(useSelector(["poolType"]));
-  // const [suanlilv, setSuanlilv] = useState<number>(0);
-  const [suanlilv, setSuanlilv] = useState<any>({});
-  const { collapsed } = useSettingsStore(useSelector(["collapsed"]));
+  const { poolType, collapsed } = useSettingsStore(useSelector(["poolType", "collapsed"]));
   const [isSidebarVisible, setIsSidebarVisible] = useState(false); // 状态管理 SiderBar 显示与否
   const showNavigation = localStorage.getItem("user_access_level") !== "special";
   const isMobile = useMediaQuery({ query: "(max-width: 768px)" });
@@ -44,29 +42,6 @@ export default function MainLayout() {
       setIsSidebarVisible(true); // 电脑端默认显示 SiderBar
     }
   }, [isMobile]);
-
-  // 设置header阴影
-  useEffect(() => {
-    // 初始从 localStorage 读取
-    const localData = localStorage.getItem("suanlilv");
-    if (localData) {
-      setSuanlilv(JSON.parse(localData));
-    }
-
-    const handleScroll = () => {
-      const scrollTop = document.scrollingElement?.scrollTop || document.body.scrollTop;
-      const className = "shadow-[0_6px_10px_-10px_rgba(0,0,0,0.3)]";
-      if (scrollTop > 0) {
-        document.getElementById("app-header-bar")?.classList.add(className);
-      } else {
-        document.getElementById("app-header-bar")?.classList.remove(className);
-      }
-    };
-    window.addEventListener("scroll", handleScroll);
-    return () => {
-      window.removeEventListener("scroll", handleScroll);
-    };
-  }, []);
 
   useEffect(() => {
     // 每次路由变化都会调用
@@ -188,10 +163,14 @@ export default function MainLayout() {
     );
   }
 
+  const sidebarExpanded = isMobile ? isSidebarVisible : !collapsed;
+  const SidebarIcon = sidebarExpanded ? PanelLeftClose : PanelLeftOpen;
+  const toggleLabel = sidebarExpanded ? t("收起侧栏") : t("展开侧栏");
+
   return (
     <>
       <AppHelmet />
-      <Layout>
+      <Layout style={{ "--app-header-height": `${APP_HEADER_HEIGHT}px` } as CSSProperties}>
         {/* 窄屏隐藏侧栏时保留个人中心挂载，登录后的邮箱验证仍可弹出。 */}
         {showNavigation && (
           <SiderBar
@@ -202,47 +181,34 @@ export default function MainLayout() {
         <Layout>
           <Layout.Header
             id="app-header-bar"
-            className="flex items-center sticky top-0 z-[999] pl-0 bg-white dark:bg-[#001529]"
+            className={styles.bar}
+            data-menu-open={isMobile && isSidebarVisible}
           >
-            {!showNavigation ? (
-              <UserAvatar standalone />
-            ) : isMobile ? (
-              // 手机端按钮
-              <Button
-                type="text"
-                icon={isSidebarVisible ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-                onClick={() => setIsSidebarVisible(!isSidebarVisible)} // 切换 SiderBar 状态
-                className="mr-2"
-              />
+            {showNavigation ? (
+              <>
+                <button
+                  type="button"
+                  className={styles.control}
+                  title={toggleLabel}
+                  aria-label={toggleLabel}
+                  aria-expanded={sidebarExpanded}
+                  onClick={() =>
+                    isMobile ? setIsSidebarVisible(!isSidebarVisible) : setCollapsed(!collapsed)
+                  }
+                >
+                  <SidebarIcon size={19} strokeWidth={1.75} aria-hidden="true" />
+                </button>
+                <Breadcrumb />
+              </>
             ) : (
-              // 电脑端按钮
-              <Button
-                type="text"
-                icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-                onClick={() => {
-                  setCollapsed(!collapsed); // 切换 collapsed 状态
-                }}
-                className="mr-2"
-              />
+              <UserAvatar standalone />
             )}
-            {showNavigation && <Breadcrumb />}
-            <Flex gap={12} className="ml-auto items-center">
-              {/*<CustomSkin />*/}
-              {/*<ThemeSwitch />*/}
-              {/* <NetworkEfficiencyCard value={12345} /> */}
-              {showNavigation && (
-                <>
-                  <NetworkEfficiencyCard
-                    title={t("昨日全网产出效率：")}
-                    value={suanlilv?.BTCNetworkPerEPower}
-                    unit="BTC/EH"
-                  />
-                  <PoolTypeSelect />
-                </>
-              )}
+            <div className={styles.tools}>
+              {showNavigation && <NetworkEfficiencyCard />}
+              {showNavigation && <PoolTypeSelect />}
               {actor && <ReviewBell key={notificationScope} actor={actor} organization={poolType || ""} />}
               <LanguageSwitch />
-            </Flex>
+            </div>
           </Layout.Header>
           {gate.scope !== scopeKey ? (
             <Spin className="m-8" />

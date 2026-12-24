@@ -20,13 +20,7 @@
 .formula-tooltip .ant-tooltip-inner {
   max-width: 600px !important;
 }
-/*全局头部*/
-#app-header-bar {
-  height: 64px;
-  box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
-}
 .ant-layout-content {
-  /* margin-top: 64px; */
   --ant-table-body-sort-bg: rgba(250, 250, 252, 1); /* 你想要的背景色 */
   background-color: #f4f6f8 !important;
 }
@@ -497,16 +491,6 @@
 .custom-ant-input-focused {
   border: 1px solid #1677ff !important;
   box-shadow: none !important;
-}
-
-/* 头部选中项的字体颜色 */
-.header-custom-select .ant-select-selection-item {
-  color: #fff; /* 修改为你想要的颜色 */
-}
-
-/* 头部鼠标 hover 时的颜色 */
-.header-custom-select .ant-select-selector:hover .ant-select-selection-item {
-  color: #fff;
 }
 
 /* 托管费占比高/低背景色（提高特异性，避免被表格单元格背景覆盖） */

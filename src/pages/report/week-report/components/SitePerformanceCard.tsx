@@ -6,6 +6,7 @@ import type { ColumnsType } from "antd/es/table";
 import ShareCell from "@/components/reconciliation/ShareCell";
 import type { VenueShares } from "@/components/reconciliation/useReconciliation";
 import type { DailyData, DataItem } from "./types";
+import { APP_HEADER_HEIGHT } from "@/constants/common";
 import { formatDivide1000, formatSettlementAmount } from "@/utils/format";
 
 import { t } from "@/locales";
@@ -368,7 +369,7 @@ const SitePerformanceCard: React.FC<SitePerformanceCardProps> = ({
         dataSource={filteredData}
         rowKey="venue_id" // ⚠ 关键：Table 用 venue_id 作为唯一 key
         scroll={{ x: "max-content" }}
-        sticky={{ offsetHeader: 72 }}
+        sticky={{ offsetHeader: APP_HEADER_HEIGHT + 8 }}
         pagination={{
           ...pagination,
           total: filteredData.length,

@@ -10,6 +10,7 @@ import { noticeSummary, subject } from "./review-presentation";
 import styles from "./notification-bell.module.css";
 
 import { fetchGet } from "@/helper/fetchHelper";
+import { t } from "@/locales";
 
 type Kind = "pending" | "mine";
 const labels = { pending: "待我审核", mine: "我提交的变更" };
@@ -240,8 +241,8 @@ export function ReviewBell({ actor, organization }: { actor: string; organizatio
           type="text"
           shape="circle"
           icon={<BellOutlined />}
-          title="通知中心"
-          aria-label="通知中心"
+          title={t("通知中心")}
+          aria-label={t("通知中心")}
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-controls={open ? panelId : undefined}

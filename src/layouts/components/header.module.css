@@ -1,0 +1,246 @@
+.bar:global(.ant-layout-header) {
+  --ink: #101e2d;
+  --secondary: #465a70;
+  --muted: #63758b;
+  --line: #e2e8f0;
+  --surface: #f3f6fa;
+  --hover: #e7edf5;
+  --accent: #1768d1;
+  --tint: #eff6ff;
+  container: topbar / inline-size;
+  position: sticky;
+  top: 0;
+  z-index: 999;
+  display: flex;
+  align-items: center;
+  height: var(--app-header-height);
+  padding: 0 20px 0 16px;
+  gap: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+
+:global(.dark) .bar:global(.ant-layout-header) {
+  --ink: #edf4ff;
+  --secondary: #c7d4e5;
+  --muted: #adbed3;
+  --line: #2b3e53;
+  --surface: #1c2f43;
+  --hover: #2a435e;
+  --accent: #8ac3ff;
+  --tint: #183558;
+  background: #101e2d;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 12px;
+  margin-inline-start: auto;
+}
+
+.bar .control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  color: var(--secondary);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+.bar .control:hover,
+.bar .tools .control[aria-expanded="true"] {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.bar .control:focus-visible,
+.bar .organization:focus-within:not([data-mouse-focus="true"]) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.breadcrumb {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.parents {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.parents svg {
+  flex: none;
+  opacity: 0.65;
+}
+
+.parents > span,
+.parents > a,
+.currentPage {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.parents a {
+  color: inherit;
+}
+
+.parents a:hover {
+  color: var(--accent);
+}
+
+.currentPage {
+  max-width: 100%;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.efficiency {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-inline-end: 10px;
+  color: var(--secondary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.efficiency::after {
+  content: "";
+  height: 24px;
+  margin-inline-start: 13px;
+  border-inline-start: 1px solid var(--line);
+}
+
+.metricIcon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--accent);
+  background: var(--tint);
+  border-radius: 9px;
+}
+
+.reading {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.reading strong {
+  color: var(--accent);
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.reading small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.bar .compactMetric {
+  display: none;
+}
+
+.bar .organization:global(.ant-select) {
+  background: transparent;
+}
+
+.bar .organization :global(.ant-select-arrow),
+.bar .organization :global(.ant-select-selection-item) {
+  color: #fff;
+}
+
+.organization :global(.ant-select-arrow) {
+  pointer-events: none;
+}
+
+/* 先压缩指标，把空间留给当前页标题和操作区。 */
+@container topbar (max-width: 880px) {
+  .metricIcon {
+    display: none;
+  }
+}
+
+@container topbar (max-width: 760px) {
+  .efficiency {
+    display: none;
+  }
+
+  .bar .compactMetric {
+    display: inline-flex;
+    color: var(--accent);
+    background: var(--tint);
+  }
+}
+
+@container topbar (max-width: 560px) {
+  .tools {
+    gap: 4px;
+  }
+
+  .parents {
+    display: none;
+  }
+
+  .bar .control {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+  }
+
+  .bar .organization:global(.ant-select) {
+    width: 88px;
+  }
+
+  .bar .tools :global(.ant-btn.ant-btn-circle.ant-btn-icon-only) {
+    min-width: 32px;
+    width: 32px;
+    height: 32px;
+  }
+}
+
+@media (max-width: 600px) {
+  .bar:global(.ant-layout-header) {
+    padding: 0 8px;
+    gap: 6px;
+  }
+}
+
+@container topbar (max-width: 340px) {
+  .tools {
+    gap: 2px;
+  }
+}
+
+@container topbar (max-width: 300px) {
+  .bar[data-menu-open="true"] .tools {
+    display: none;
+  }
+}

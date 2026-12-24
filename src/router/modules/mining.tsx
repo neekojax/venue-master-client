@@ -140,15 +140,7 @@ export const miningRoute: RouteObject = {
         Component: (await import("@/pages/mining/detail")).default,
       }),
       HydrateFallback: ProgressBar,
-      // handle: {
-      // title: "子账户详情",
-      // crumb: (params: { venueId?: string, poolId?: string }) => (
-      // <Link to={ROUTE_PATHS.miningDetail(venueId, poolId)}>查看详情</Link>
-      // <Link to={params?.poolId ? ROUTE_PATHS.miningDetail(params.venueId, params.poolId) : "/venue/detail"}>
-      // 子账户详情
-      // </Link>
-      // ),
-      // },
+      handle: { title: t("子账户详情"), crumb: () => t("子账户详情") },
     },
     // {
     //   path: ROUTE_PATHS.miningDetail,
