@@ -1,15 +1,14 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Dropdown, type MenuProps } from "antd";
-import Cookies from "js-cookie";
+import { Dropdown, type MenuProps, message } from "antd";
 import { ChevronUp, KeyRound, LogOut, Mail, UserRound } from "lucide-react";
 import { useEmailVerification } from "./email-verification";
 import { ROUTE_PATHS } from "@/constants/common";
 
 import styles from "./user-avatar.module.css";
 
+import { logoutCurrent } from "@/helper/login-session";
 import { t } from "@/locales";
-import { loginOut } from "@/pages/login/api";
 
 interface UserAvatarProps {
   collapsed?: boolean;
@@ -47,9 +46,12 @@ export default function UserAvatar({ collapsed, standalone, onNavigate }: UserAv
       danger: true,
       icon: <LogOut size={16} aria-hidden="true" />,
       label: t("退出登录"),
-      onClick: () => {
-        loginOut({ refresh_token: Cookies.get("refresh_token") });
-        navigate(ROUTE_PATHS.login);
+      onClick: async () => {
+        try {
+          await logoutCurrent();
+        } catch (error) {
+          message.error(error instanceof Error ? error.message : t("操作失败，请稍后再试"));
+        }
       },
     },
   ];

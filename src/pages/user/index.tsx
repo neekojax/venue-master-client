@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Button, Card, Col, Form, Input, message, Row } from "antd";
 import { resetPassword } from "./api";
 
+import { currentLogin, endLogin } from "@/helper/login-session";
 import { t } from "@/locales";
 
 type ChangePasswordFormValues = {
@@ -29,6 +30,7 @@ const ChangePasswordForm: React.FC = () => {
       return;
     }
 
+    const login = currentLogin();
     setSubmitting(true);
     try {
       await resetPassword({
@@ -37,6 +39,7 @@ const ChangePasswordForm: React.FC = () => {
       });
       message.success(t("密码修改成功！"));
       form.resetFields();
+      endLogin(login);
     } catch (error) {
       message.error(error instanceof Error ? error.message : t("密码修改失败"));
     } finally {

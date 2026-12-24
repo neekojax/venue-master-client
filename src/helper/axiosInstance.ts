@@ -1,42 +1,19 @@
 // axiosInstance.ts
-import axios from "axios";
+import axios, { type InternalAxiosRequestConfig } from "axios";
 import Cookies from "js-cookie";
 import eventBus from "@/components/event-bus";
 import { actionHeaders } from "./auditAction";
-import { getCookieDomain, ROUTE_PATHS } from "@/constants/common.ts";
+import { currentLogin, endLogin, renewLogin, stillSignedIn } from "./login-session";
+import { ROUTE_PATHS } from "@/constants/common";
 import { useSettingsStore } from "@/stores/modules/settings";
 
 import { t } from "@/locales";
 
-// 存储当前的请求队列
-let isRefreshing = false;
-let subscribers: Array<(token: string) => void> = [];
-// 添加请求订阅
-const subscribeTokenRefresh = (callback: (token: string) => void) => {
-  subscribers.push(callback);
-};
-
-// 通知所有订阅者
-const onRefreshed = (newToken: string) => {
-  subscribers.forEach((callback) => callback(newToken));
-  subscribers = []; // 清空订阅者
-};
+type LoginRequest = InternalAxiosRequestConfig & { loginInstance?: string; retried?: boolean };
 
 const axiosInstance = axios.create({
   baseURL: import.meta.env.VITE_APP_API_URL,
 });
-
-// 刷新 token 的函数
-const refreshToken = async () => {
-  try {
-    const token = Cookies.get("refresh_token");
-    const response = await axiosInstance.put("passport/refresh-token", { refresh_token: token }); // 替换为您的 API 路径
-    return response.data; // 返回新的 token 数据
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  } catch (error) {
-    throw new Error(t("刷新 token 失败"));
-  }
-};
 
 // 请求拦截器（如果需要，可以在这里添加请求头等）
 axiosInstance.interceptors.request.use(
@@ -54,12 +31,16 @@ axiosInstance.interceptors.request.use(
       // Keep the original organization if the request is replayed after token renewal.
       config.params = { audit_organization: useSettingsStore.getState().poolType, ...config.params };
     }
-    // 在请求中添加自定义逻辑，比如添加 token
+    const request = config as LoginRequest;
+    const login = currentLogin();
+    if (request.loginInstance !== undefined && request.loginInstance !== login) {
+      throw new Error(t("刷新 token 失败，用户请重新登录。"));
+    }
+    request.loginInstance = login;
     const token = Cookies.get("access_token");
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    } else {
-      eventBus.emit("redirect", ROUTE_PATHS.login); // Emit the redirect event
+    if (token) config.headers.set("Authorization", "Bearer " + token);
+    else if (!Cookies.get("refresh_token") && !config.url?.includes("passport/captcha")) {
+      eventBus.emit("redirect", ROUTE_PATHS.login);
     }
     return config;
   },
@@ -72,6 +53,34 @@ axiosInstance.interceptors.request.use(
 // 响应拦截器
 axiosInstance.interceptors.response.use(
   async (response) => {
+    const request = response.config as LoginRequest;
+    const login = request.loginInstance ?? "";
+    if (login !== currentLogin()) throw new Error(t("刷新 token 失败，用户请重新登录。"));
+    const blob = response.data instanceof Blob;
+    // 文件下载也可能收到 JSON 格式的鉴权错误。
+    let body = response.data;
+    if (blob && response.data.type.includes("json")) {
+      try {
+        body = JSON.parse(await response.data.text());
+      } catch {
+        return response;
+      }
+    }
+    const code = Number(body?.code);
+    const sent = String(request.headers.get("Authorization") ?? "").replace(/^Bearer /, "");
+    if (code === 200204 || (code === 200101 && !sent && Cookies.get("refresh_token"))) {
+      if (!request.retried && stillSignedIn(login)) {
+        request.retried = true;
+        await renewLogin(login, sent);
+        if (stillSignedIn(login)) return axiosInstance(request);
+      }
+      if (stillSignedIn(login)) endLogin(login);
+      throw new Error(t("刷新 token 失败，用户请重新登录。"));
+    }
+    if (code === 200101 || code === 200205) {
+      if (stillSignedIn(login)) endLogin(login);
+      throw new Error(t("刷新 token 失败，用户请重新登录。"));
+    }
     // 服务端在执行业务前要求超管说明用途，补齐原因后只重发一次。
     if (
       response.headers["x-privileged-reason-required"] === "1" &&
@@ -82,54 +91,7 @@ axiosInstance.interceptors.response.use(
       response.config.headers["X-Privileged-Reason"] = encodeURIComponent(reason);
       return axiosInstance(response.config);
     }
-    // 如果响应是 blob，直接返回完整 response，保留 headers 等信息用于下载
-    if (response.config.responseType === "blob") {
-      return response;
-    }
-
-    // 如果返回的内容真的是 Blob，也可以进行容错拦截
-    if (response.data instanceof Blob) {
-      return response;
-    }
-
-    // @ts-ignore
-    if (response && response.data?.code == 200204) {
-      // 验证码过期，需要刷新验证码
-      if (!isRefreshing) {
-        isRefreshing = true;
-        try {
-          const newTokenData = await refreshToken();
-          Cookies.set("access_token", newTokenData.access_token, { domain: getCookieDomain(), path: "/" }); // 更新存储的 token
-
-          onRefreshed(newTokenData.access_token); // 通知所有订阅者
-          isRefreshing = false; // 重新设置为 false
-          // 重新发送原始请求
-          response.config.headers.Authorization = `Bearer ${newTokenData.token}`;
-          return axiosInstance(response.config);
-          // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        } catch (error) {
-          isRefreshing = false;
-          eventBus.emit("redirect", ROUTE_PATHS.login); // Emit the redirect event
-          return Promise.reject(new Error(t("刷新 token 失败，用户请重新登录。")));
-        }
-      }
-
-      // 如果正在刷新 token，订阅当前请求
-      return new Promise((resolve) => {
-        subscribeTokenRefresh((newToken: any) => {
-          response.config.headers.Authorization = `Bearer ${newToken}`;
-          resolve(axiosInstance(response.config));
-        });
-      });
-    }
-
-    // 处理 token 刷新
-    if (response && response.data?.code === 200205) {
-      Cookies.remove("access_token", { domain: getCookieDomain(), path: "/" });
-      eventBus.emit("redirect", ROUTE_PATHS.login); // Emit the redirect event
-      return Promise.reject(new Error("User needs to log in")); // 直接返回，后续逻辑不再执行
-    }
-
+    if (response.config.responseType === "blob" || blob) return response;
     return response.data; // 直接返回数据部分
   },
   (error) => {

@@ -37,7 +37,7 @@ export default function LoginForm() {
     setLoginError(null);
     try {
       const data = await onLogin({ ...values, password: CryptoJS.MD5(values.password || "").toString() });
-      saveLogin(values.name || "", data);
+      await saveLogin(values.name || "", data);
       if (data.user_access_level === "special" && data.venue_id?.length) {
         location.href = ROUTE_PATHS.miningSiteDetail(data.venue_id.join(","));
         return;
