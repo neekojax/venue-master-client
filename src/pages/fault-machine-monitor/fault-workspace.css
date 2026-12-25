@@ -1,4 +1,6 @@
 .fault-workspace {
+  /* 上下内边距和监控 / 预测标签栏 */
+  --monitor-spacing: 98px;
   --fault-ink: #14263f;
   --fault-muted: #7c8da3;
   --fault-blue: #1677ff;
@@ -329,6 +331,7 @@
 @media (max-width: 640px) {
   .fault-workspace {
     padding: 12px;
+    --monitor-spacing: 82px;
   }
   .fault-workspace .fault-kpi-strip > div {
     padding: 4px 8px;

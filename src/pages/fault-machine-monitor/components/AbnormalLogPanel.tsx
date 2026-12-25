@@ -48,6 +48,7 @@ interface AbnormalLogPanelProps {
   onRefresh: () => void;
   onPageChange: (page: number, pageSize: number) => void;
   title?: string;
+  emptyText?: string;
 }
 
 export default function AbnormalLogPanel({
@@ -65,6 +66,7 @@ export default function AbnormalLogPanel({
   onRefresh,
   onPageChange,
   title = i18nT("故障机信息管理"),
+  emptyText = i18nT("暂无故障日志"),
 }: AbnormalLogPanelProps) {
   const [filterExpanded, setFilterExpanded] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -327,7 +329,7 @@ export default function AbnormalLogPanel({
               size="middle"
               bordered={false}
               scroll={{ x: 1380 }}
-              locale={{ emptyText: i18nT("暂无故障日志") }}
+              locale={{ emptyText: loading ? null : emptyText }}
               pagination={pagination}
             />
           </div>

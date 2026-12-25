@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Form } from "antd";
+import { Alert, Button, Form } from "antd";
 import dayjs from "dayjs";
+import MonitorSiteState from "@/components/monitor-site-state";
+import { monitorSiteState } from "@/components/monitor-site-state/state";
 import FarmSiteList from "./components/FarmSiteList";
 import KpiCards from "./components/KpiCards";
 import MinerSnapshotPanel, { type MinerSnapshotSearchValues } from "./components/MinerSnapshotPanel";
@@ -104,11 +106,8 @@ function FarmMonitorContent({ poolType, userId }: { poolType: string; userId: st
   const [abnormalPage, setAbnormalPage] = useState(1);
   const [abnormalPageSize, setAbnormalPageSize] = useState(20);
   const [abnormalTerminalOpen, setAbnormalTerminalOpen] = useState(false);
-  const {
-    data: boundSitesRes,
-    isLoading: isSitesLoading,
-    refetch: refetchBoundSites,
-  } = useBoundSites(poolType, cacheOptions);
+  const sitesQuery = useBoundSites(poolType, cacheOptions);
+  const { data: boundSitesRes, refetch: refetchBoundSites } = sitesQuery;
 
   const [sortDesc, setSortDesc] = useState(true);
   const farmSites = useMemo(() => {
@@ -193,6 +192,7 @@ function FarmMonitorContent({ poolType, userId }: { poolType: string; userId: st
     data: probeTasksRes,
     isLoading: isProbeTasksLoading,
     isFetching: isProbeTasksFetching,
+    isError: isProbeTasksError,
     refetch: refetchProbeTasks,
   } = useRecentProbeTasks(poolType, visibleFarmId, timeRange, cacheOptions);
 
@@ -354,16 +354,17 @@ function FarmMonitorContent({ poolType, userId }: { poolType: string; userId: st
 
   const handleRefresh = useCallback(() => {
     void refetchBoundSites();
+    if (!visibleFarmId) return;
     void refetchProbeTasks();
     void refetchLatestTask();
-    void refetchSnapshots();
-    void refetchAbnormalData();
-    void refetchLatestMinerAnomaly();
-    void refetchYesterdayMinerAnomaly();
-    if (visibleFarmId) {
-      void refetchYesterdayMac();
-      void refetchYesterdayPower();
+    if (snapshotTaskIdsParam) {
+      void refetchSnapshots();
+      void refetchLatestMinerAnomaly();
     }
+    void refetchAbnormalData();
+    void refetchYesterdayMinerAnomaly();
+    void refetchYesterdayMac();
+    void refetchYesterdayPower();
     if (abnormalTerminalOpen) {
       void refetchAbnormalLogs();
       void refetchAnomalyHistory();
@@ -378,6 +379,7 @@ function FarmMonitorContent({ poolType, userId }: { poolType: string; userId: st
     refetchLatestTask,
     refetchLatestMinerAnomaly,
     refetchSnapshots,
+    snapshotTaskIdsParam,
     refetchYesterdayMinerAnomaly,
     visibleFarmId,
     refetchYesterdayMac,
@@ -491,8 +493,33 @@ function FarmMonitorContent({ poolType, userId }: { poolType: string; userId: st
     setAbnormalPage(1);
   }, [abnormalForm, abnormalLogRange, abnormalTerminalOpen, selectedFarmId]);
 
+  const siteState = monitorSiteState(farmSites.length > 0, sitesQuery.status);
+  if (siteState !== "ready") {
+    return (
+      <MonitorSiteState
+        kind="miners"
+        state={siteState}
+        refreshing={sitesQuery.isFetching}
+        onRefresh={() => void refetchBoundSites()}
+      />
+    );
+  }
+
   return (
     <div className="min-h-full bg-[#f5f5f5] -m-4 p-4 [overflow-anchor:none]">
+      {sitesQuery.isError && (
+        <Alert
+          className="mb-4"
+          type="warning"
+          showIcon
+          message={t("场地列表加载失败")}
+          action={
+            <Button size="small" onClick={() => void refetchBoundSites()}>
+              {t("重试")}
+            </Button>
+          }
+        />
+      )}
       <div className="flex gap-4 items-start mb-4">
         <div className="flex-1 min-w-0 flex flex-col gap-4">
           <OverviewChart
@@ -501,7 +528,8 @@ function FarmMonitorContent({ poolType, userId }: { poolType: string; userId: st
             data={overviewData}
             timeRange={timeRange}
             lastUpdated={lastUpdated}
-            loading={isProbeTasksLoading || isProbeTasksFetching}
+            loading={!visibleFarmId || isProbeTasksLoading || isProbeTasksFetching}
+            error={isProbeTasksError}
             onTimeRangeChange={setTimeRange}
             onRefresh={handleRefresh}
           />
@@ -594,7 +622,6 @@ function FarmMonitorContent({ poolType, userId }: { poolType: string; userId: st
           sortDesc={sortDesc}
           onToggleSort={() => setSortDesc((desc) => !desc)}
           selectedId={selectedFarmId}
-          loading={isSitesLoading}
           onSelect={selectFarm}
         />
       </div>

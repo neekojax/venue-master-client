@@ -24,6 +24,7 @@ import {
   Dropdown,
   Form,
   Input,
+  type MenuProps,
   message,
   Modal,
   Popover,
@@ -171,9 +172,6 @@ const App: React.FC<{ storageKey: string }> = ({ storageKey }) => {
   // 模态框内子账户联动（按场地ID）
   const [modalPoolOptions, setModalPoolOptions] = useState<{ value: number; label: string }[]>([]);
   const selectedVenueId = Form.useWatch("venue_id", form);
-  const permission_routes = localStorage.getItem("permission_routes");
-  const is_log_visible = permission_routes?.includes(ROUTE_PATHS.logs);
-  // console.log("is_log_visible", is_log_visible);
   // // 参数对象（在依赖声明之后构建）
   // const params: EventLogParam = useMemo(() => ({
   //   page: currentPage,
@@ -609,54 +607,66 @@ const App: React.FC<{ storageKey: string }> = ({ storageKey }) => {
       // sorter: (a, b) => dayjs(a.updated_at).unix() - dayjs(b.updated_at).unix(),
       // defaultSortOrder: "descend", // 👈 默认按更新时间从新到旧排序
     },
-    {
+  ];
+
+  const canViewLogs = localStorage
+    .getItem("permission_routes")
+    ?.split(",")
+    .some((path) => path === ROUTE_PATHS.logs || path === ROUTE_PATHS.logsDetail(":id"));
+  const actionItems: MenuProps["items"] = [];
+  if (allows("event:update")) {
+    actionItems.push({ key: "edit", label: t("编辑"), icon: <EditOutlined /> });
+  }
+  if (allows("event:delete")) {
+    actionItems.push({ key: "delete", label: t("删除"), icon: <DeleteOutlined />, danger: true });
+  }
+  if (canViewLogs || actionItems.length > 0) {
+    columns.push({
       title: headerTitle(t("操作")),
       key: "action",
       width: 120,
       fixed: "right",
       render: (_, record) => (
         <Space size={16}>
-          {is_log_visible && (
+          {canViewLogs && (
             <Link to={ROUTE_PATHS.logsDetail(record.id)} className="text-[#0958D9] hover:text-[#0958D9]">
               {t("查看")}
             </Link>
           )}
-          <Dropdown
-            overlayClassName="event-log-action-menu"
-            trigger={["click"]}
-            menu={{
-              items: [
-                { key: "edit", label: t("编辑"), icon: <EditOutlined /> },
-                { key: "delete", label: t("删除"), icon: <DeleteOutlined />, danger: true },
-              ].filter((item) => allows(item.key === "edit" ? "event:update" : "event:delete")),
-              onClick: ({ key }) => {
-                if (key === "edit") {
-                  handleEdit(record);
-                } else if (key === "delete") {
-                  Modal.confirm({
-                    title: t("确定要删除这条记录吗？"),
-                    okText: t("删除"),
-                    cancelText: t("取消"),
-                    okButtonProps: { danger: true },
-                    onOk: () => handleDelete(record.id),
-                  });
-                }
-              },
-            }}
-          >
-            <Button
-              type="text"
-              size="small"
-              hidden={!allows("event:update") && !allows("event:delete")}
-              aria-label={t("更多操作")}
-              icon={<EllipsisOutlined style={{ fontSize: 20 }} />}
-              className="!text-blue-500"
-            />
-          </Dropdown>
+          {actionItems.length > 0 && (
+            <Dropdown
+              overlayClassName="event-log-action-menu"
+              trigger={["click"]}
+              menu={{
+                items: actionItems,
+                onClick: ({ key }) => {
+                  if (key === "edit") {
+                    handleEdit(record);
+                  } else if (key === "delete") {
+                    Modal.confirm({
+                      title: t("确定要删除这条记录吗？"),
+                      okText: t("删除"),
+                      cancelText: t("取消"),
+                      okButtonProps: { danger: true },
+                      onOk: () => handleDelete(record.id),
+                    });
+                  }
+                },
+              }}
+            >
+              <Button
+                type="text"
+                size="small"
+                aria-label={t("更多操作")}
+                icon={<EllipsisOutlined style={{ fontSize: 20 }} />}
+                className="!text-blue-500"
+              />
+            </Dropdown>
+          )}
         </Space>
       ),
-    },
-  ];
+    });
+  }
 
   const handleAdd = () => {
     form.resetFields();

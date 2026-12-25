@@ -1,5 +1,11 @@
 import { useMemo, useState } from "react";
-import { AlertOutlined, BarChartOutlined, EnvironmentOutlined, LineChartOutlined } from "@ant-design/icons";
+import {
+  AlertOutlined,
+  BarChartOutlined,
+  CheckCircleOutlined,
+  EnvironmentOutlined,
+  LineChartOutlined,
+} from "@ant-design/icons";
 import { Spin, Tooltip } from "antd";
 import { ReactEcharts } from "@/components/react-echarts";
 import {
@@ -16,6 +22,8 @@ interface FaultStatsPanelProps {
   timeMode: FaultStatsTimeMode;
   timeLabel: string;
   loading?: boolean;
+  awaitingReport: boolean;
+  detailError: boolean;
   siteDistribution: SiteDistributionItem[];
   frequencyPoints: FrequencyPoint[];
   codeDistribution: CodeDistributionItem[];
@@ -29,6 +37,8 @@ export default function FaultStatsPanel({
   timeMode,
   timeLabel,
   loading = false,
+  awaitingReport,
+  detailError,
   siteDistribution,
   frequencyPoints,
   codeDistribution,
@@ -134,6 +144,20 @@ export default function FaultStatsPanel({
     return { main: `${selectedSiteCount}`, sub: t("故障条数") };
   }, [codeDistribution, hoveredCodeIndex, selectedSiteCount]);
 
+  if (!siteDistribution.length) {
+    return (
+      <div
+        className="fault-panel flex min-h-[180px] items-center justify-center gap-2 text-sm text-slate-500"
+        role="status"
+      >
+        {loading ? <Spin /> : awaitingReport ? t("等待监控数据上报") : t("该时段暂无故障记录")}
+      </div>
+    );
+  }
+
+  const noFaults =
+    !loading && !detailError && !awaitingReport && frequencyPoints.length > 0 && selectedSiteCount === 0;
+
   return (
     <div className="fault-panel fault-monitor-overview bg-white rounded-lg border border-gray-200 p-5">
       <div className="fault-kpi-strip" aria-label={t("监控概览")}>
@@ -172,53 +196,49 @@ export default function FaultStatsPanel({
               <span className="text-[10px] text-gray-400">{t("点击切换场地")}</span>
             </div>
             <div className="space-y-2 flex-1 max-h-[280px] overflow-y-auto pr-1">
-              {siteDistribution.length === 0 ? (
-                <div className="text-xs text-gray-400 text-center py-8">{t("暂无数据")}</div>
-              ) : (
-                siteDistribution.map((dist) => {
-                  const isSelected = dist.siteCode === selectedSiteCode;
-                  return (
-                    <button
-                      key={dist.siteCode}
-                      type="button"
-                      onClick={() => onSiteSelect(dist.siteCode, dist.siteName)}
-                      aria-pressed={isSelected}
-                      className={`w-full p-2.5 rounded-lg border transition-colors focus-visible:outline-blue-600 ${
-                        isSelected
-                          ? "bg-[#eaf3ff] border-[#bfd6f3]"
-                          : "bg-transparent border-transparent hover:bg-slate-50"
-                      }`}
-                    >
-                      <div className="flex justify-between items-center text-xs mb-1.5 gap-2">
-                        <span className="font-medium flex items-center gap-2 min-w-0 text-left">
-                          <span
-                            className={`w-2 h-2 rounded-full shrink-0 ${isSelected ? "bg-blue-600" : "bg-gray-300"}`}
-                          />
-                          <Tooltip title={dist.siteName} mouseEnterDelay={0.2}>
-                            <span className={`truncate ${isSelected ? "text-[#1855a6]" : "text-slate-800"}`}>
-                              {dist.siteName}
-                            </span>
-                          </Tooltip>
-                        </span>
+              {siteDistribution.map((dist) => {
+                const isSelected = dist.siteCode === selectedSiteCode;
+                return (
+                  <button
+                    key={dist.siteCode}
+                    type="button"
+                    onClick={() => onSiteSelect(dist.siteCode, dist.siteName)}
+                    aria-pressed={isSelected}
+                    className={`w-full p-2.5 rounded-lg border transition-colors focus-visible:outline-blue-600 ${
+                      isSelected
+                        ? "bg-[#eaf3ff] border-[#bfd6f3]"
+                        : "bg-transparent border-transparent hover:bg-slate-50"
+                    }`}
+                  >
+                    <div className="flex justify-between items-center text-xs mb-1.5 gap-2">
+                      <span className="font-medium flex items-center gap-2 min-w-0 text-left">
                         <span
-                          className={`shrink-0 tabular-nums text-[11px] ${isSelected ? "text-[#1855a6]" : "text-slate-600"}`}
-                        >
-                          {t("{{count}} 条 (在架 {{siteOnShelfRatio}}%)", {
-                            count: dist.count,
-                            siteOnShelfRatio: dist.siteOnShelfRatio,
-                          })}
-                        </span>
-                      </div>
-                      <div className="w-full bg-gray-200/70 h-1.5 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all ${isSelected ? "bg-blue-600" : "bg-gray-400"}`}
-                          style={{ width: `${Math.min(dist.siteOnShelfRatio, 100)}%` }}
+                          className={`w-2 h-2 rounded-full shrink-0 ${isSelected ? "bg-blue-600" : "bg-gray-300"}`}
                         />
-                      </div>
-                    </button>
-                  );
-                })
-              )}
+                        <Tooltip title={dist.siteName} mouseEnterDelay={0.2}>
+                          <span className={`truncate ${isSelected ? "text-[#1855a6]" : "text-slate-800"}`}>
+                            {dist.siteName}
+                          </span>
+                        </Tooltip>
+                      </span>
+                      <span
+                        className={`shrink-0 tabular-nums text-[11px] ${isSelected ? "text-[#1855a6]" : "text-slate-600"}`}
+                      >
+                        {t("{{count}} 条 (在架 {{siteOnShelfRatio}}%)", {
+                          count: dist.count,
+                          siteOnShelfRatio: dist.siteOnShelfRatio,
+                        })}
+                      </span>
+                    </div>
+                    <div className="w-full bg-gray-200/70 h-1.5 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${isSelected ? "bg-blue-600" : "bg-gray-400"}`}
+                        style={{ width: `${Math.min(dist.siteOnShelfRatio, 100)}%` }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
             </div>
             <div className="bg-slate-50 text-slate-800 ring-1 ring-inset ring-slate-200 rounded-lg p-3 mt-4 flex items-center justify-between">
               <div className="flex items-center gap-2 min-w-0">
@@ -256,8 +276,14 @@ export default function FaultStatsPanel({
             </div>
             {frequencyPoints.every((p) => p.count === 0) ? (
               <div className="flex-1 flex flex-col items-center justify-center text-gray-400 text-xs min-h-[240px]">
-                <BarChartOutlined className="text-3xl mb-2 text-gray-300" />
-                {t("该时段暂无故障记录")}
+                {noFaults ? (
+                  <span className="flex items-center gap-2 text-sm text-emerald-700">
+                    <CheckCircleOutlined />
+                    {t("所选时段未发现故障")}
+                  </span>
+                ) : (
+                  !loading && (detailError ? t("加载失败") : t("该时段暂无故障记录"))
+                )}
               </div>
             ) : (
               <div className="relative flex-1 min-h-[240px]">

@@ -23,7 +23,7 @@ export interface SiteData {
 }
 export interface StatisticsData {
   affected_venue_count: number;
-  main_impact_category: EventType;
+  main_impact_category: string;
   record_count: number;
   total_loss_hashrate: number;
 }
@@ -47,7 +47,7 @@ export interface DailyEventImpact {
 }
 
 export interface CauseShareData {
-  type: string;
+  type: EventType;
   name: string;
   share: number;
   hashrate: number;

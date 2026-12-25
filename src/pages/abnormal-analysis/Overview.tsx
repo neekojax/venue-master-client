@@ -1,9 +1,11 @@
 import { useMemo } from "react";
+import { CheckCircleOutlined } from "@ant-design/icons";
 import { Button, Empty, Spin, Table } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { CompareFn } from "antd/es/table/interface";
 import { ReactEcharts } from "@/components/react-echarts";
-import type { AnomalyDailyPoint, AnomalyStats, AnomalyWindowStat, SiteAnomalySiteListItem } from "./api";
+import type { AnomalyDailyPoint, AnomalyStats, SiteAnomalySiteListItem } from "./api";
+import { hasObservations } from "./observations";
 import { buildSiteMarks } from "./SiteMark";
 
 import { t } from "@/locales";
@@ -39,15 +41,6 @@ export function RetryNotice({ retry }: { retry: () => void }) {
         {t("重试")}
       </Button>
     </div>
-  );
-}
-
-function hasObservations(stat?: AnomalyWindowStat): stat is AnomalyWindowStat {
-  // The server pads missing days with zero for all three fields.
-  return (
-    !!stat &&
-    Number.isFinite(stat.anomaly) &&
-    (stat.onShelfMax > 0 || stat.refreshedCount > 0 || stat.anomaly !== 0)
   );
 }
 
@@ -207,7 +200,12 @@ export function Overview({
                   <div key={key} title={key === "yesterday" ? t("昨日 UTC 00:00 至当前") : undefined}>
                     <dt>{t(label)}</dt>
                     <dd>
-                      {hasObservations(stat) ? (
+                      {key === "yesterday" && stat && stat.refreshedCount > 0 && stat.anomaly === 0 ? (
+                        <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700">
+                          <CheckCircleOutlined />
+                          {t("未发现异常")}
+                        </span>
+                      ) : hasObservations(stat) ? (
                         <>
                           {stat.anomaly.toLocaleString()} <small>{t("台")}</small>
                         </>
@@ -223,7 +221,7 @@ export function Overview({
               {chart ? (
                 <ReactEcharts option={chart} />
               ) : (
-                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("暂无数据")} />
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("等待监控数据上报")} />
               )}
             </div>
           </div>
@@ -253,7 +251,7 @@ export function Overview({
             onRow={(row) => ({ onClick: () => onSelect(row) })}
             locale={{
               emptyText: sitesLoading ? null : (
-                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("暂无数据")} />
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("暂无场地异常数据")} />
               ),
             }}
           />

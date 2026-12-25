@@ -209,7 +209,7 @@ export default function KpiCards({
                         {isMinerCard ? (
                           minerCardLoading ? (
                             <Spin size="small" />
-                          ) : minerAnomaly == null ? (
+                          ) : minerAnomaly?.abnormalCount == null ? (
                             "-"
                           ) : hasMinerAnomaly ? (
                             <>

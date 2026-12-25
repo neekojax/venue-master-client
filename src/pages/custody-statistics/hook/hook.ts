@@ -19,17 +19,24 @@ export const useCustodyInfoList = () => {
   });
 };
 
-export const useDailyHostingFeeRatioList = (timeRange: string, poolType: string) => {
+export const useDailyHostingFeeRatioList = (timeRange: string, poolType: string, enabled = true) => {
   return useQuery({
     queryKey: ["daily-hosting-fee-ratio-list", timeRange, poolType],
     queryFn: fetchDailyHostingFeeRatio,
+    enabled: enabled && !!poolType,
   });
 };
 
-export const useMonthlyHostingFeeRatioList = (poolType: string, startTime: string, endTime: string) => {
+export const useMonthlyHostingFeeRatioList = (
+  poolType: string,
+  startTime: string,
+  endTime: string,
+  enabled = true,
+) => {
   return useQuery({
     queryKey: ["monthly-hosting-fee-ratio-list", poolType, startTime, endTime],
     queryFn: fetchMonthlyHostingFeeRatio,
+    enabled: enabled && !!poolType,
   });
 };
 

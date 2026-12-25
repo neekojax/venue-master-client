@@ -1,193 +1,140 @@
-import React, { useRef, useState } from "react";
-import { AlertTriangle, CloudRain, LayoutList, Server, Thermometer, Wifi, Zap } from "lucide-react";
-import { EventType } from "./types";
+import { useMemo, useState } from "react";
+import { Button, Empty } from "antd";
+import type { EChartsOption } from "echarts";
+import { BarChart3, ChevronLeft, ChevronRight } from "lucide-react";
+import { ReactEcharts } from "@/components/react-echarts";
+import { causes, eventTypes, type ImpactMode, type ImpactRow } from "./impact";
 
 import { t } from "@/locales";
 
-const StackedBarChart: React.FC<{
-  data: { label: string; values: Record<EventType, number> }[];
-  mode: "daily" | "monthly";
-}> = ({ data, mode }) => {
-  // console.log("StackedBarChart>>data", data);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const EVENT_CONFIG: Record<EventType, { label: string; color: string; bg: string; icon: React.ReactNode }> =
-    {
-      limit: { label: t("限电"), color: "#f59e0b", bg: "bg-amber-50", icon: <Zap size={14} /> }, // Amber
-      high_temperature: {
-        label: t("高温"),
-        color: "#ef4444",
-        bg: "bg-red-50",
-        icon: <Thermometer size={14} />,
-      }, // Red
-      power: { label: t("电力"), color: "#8b5cf6", bg: "bg-purple-50", icon: <AlertTriangle size={14} /> }, // Purple
-      device_failure: {
-        label: t("设备故障"),
-        color: "#6b7280",
-        bg: "bg-gray-50",
-        icon: <Server size={14} />,
-      }, // Gray
-      network: { label: t("网络"), color: "#3b82f6", bg: "bg-blue-50", icon: <Wifi size={14} /> }, // Blue
-      extreme_weather: {
-        label: t("极端天气"),
-        color: "#10b981",
-        bg: "bg-emerald-50",
-        icon: <CloudRain size={14} />,
-      }, // Emerald
-      // low_power: { label: "低功耗", color: "#f4b359ff", bg: "bg-red-300", icon: <LayoutList size={14} /> }, // Red
-      maintenance: {
-        label: t("日常维护"),
-        color: "#f4b092ff",
-        bg: "bg-red-100",
-        icon: <LayoutList size={14} />,
-      }, // Blue
-      // other: { label: "其他", color: "#a2f492ff", bg: "bg-green-100", icon: <LayoutList size={14} /> }, // Blue
-      low_power: { label: t("低功耗"), color: "#a2f492ff", bg: "bg-green-50", icon: <Zap size={14} /> }, // Green
-      other: { label: t("其他"), color: "#cdcecdff", bg: "bg-gray-100", icon: <LayoutList size={14} /> }, // Green
-    };
+const pageSize = 6;
 
-  const [tooltipData, setTooltipData] = useState<{
-    x: number;
-    y: number;
-    label: string;
-    type: EventType;
-    value: number;
-  } | null>(null);
+function chartOption(rows: ImpactRow[], daily: boolean): EChartsOption {
+  const categories = {
+    type: "category" as const,
+    data: rows.map((row) => row.label),
+    axisLine: { show: false },
+    axisTick: { show: false },
+    axisLabel: {
+      color: "#52637a",
+      fontSize: daily ? 12 : 11,
+      hideOverlap: true,
+      ...(daily ? { overflow: "truncate" as const, margin: 12, interval: 0 } : {}),
+    },
+  };
+  const scale = {
+    type: "value" as const,
+    min: 0,
+    max: daily ? undefined : 100,
+    interval: daily ? undefined : 25,
+    splitNumber: 4,
+    axisLabel: { color: "#8391a5", fontSize: 11, formatter: "{value}%" },
+    splitLine: { lineStyle: { color: "#e7edf5", type: "dashed" as const } },
+  };
+  const types = eventTypes.filter((type) => rows.some((row) => row.rates[type] > 0));
+  const ends = rows.map((row) => types.filter((type) => row.rates[type] > 0).at(-1));
 
-  const height = 250;
-  const width = 800;
-  const paddingX = 40;
-  const paddingY = 30;
+  return {
+    animation: false,
+    grid: daily
+      ? { top: 2, bottom: 26, right: 64 }
+      : { containLabel: true, top: 8, bottom: 6, left: 2, right: 12 },
+    tooltip: {
+      trigger: "axis",
+      confine: true,
+      axisPointer: { type: "shadow", shadowStyle: { color: "rgba(64, 115, 201, 0.06)" } },
+      hideDelay: 0,
+      transitionDuration: 0,
+      textStyle: { fontSize: 12, color: "#334155" },
+      extraCssText: "max-width:95%;white-space:normal;overflow-wrap:anywhere",
+      order: "valueDesc",
+      valueFormatter: (value) => Number(value).toFixed(2) + "%",
+    },
+    xAxis: daily ? scale : categories,
+    yAxis: daily ? { ...categories, inverse: true } : scale,
+    series: types.map((type) => ({
+      type: "bar",
+      name: causes[type].label,
+      stack: "impact",
+      barMaxWidth: daily ? 15 : 20,
+      itemStyle: { color: causes[type].color },
+      data: rows.map((row, index) => {
+        const value = row.rates[type];
+        if (ends[index] !== type) return value;
+        return {
+          value,
+          itemStyle: { borderRadius: daily ? [0, 3, 3, 0] : [3, 3, 0, 0] },
+          label: daily
+            ? {
+                show: true,
+                position: "right",
+                distance: 8,
+                fontSize: 12,
+                fontWeight: 500,
+                color: "#334155",
+                formatter: row.total.toFixed(2) + "%",
+              }
+            : undefined,
+        };
+      }),
+    })),
+    media: daily
+      ? [
+          { query: { maxWidth: 360 }, option: { grid: { left: 98 }, yAxis: { axisLabel: { width: 82 } } } },
+          {
+            query: { minWidth: 361, maxWidth: 550 },
+            option: { grid: { left: 134 }, yAxis: { axisLabel: { width: 118 } } },
+          },
+          { option: { grid: { left: 218 }, yAxis: { axisLabel: { width: 202 } } } },
+        ]
+      : [],
+  };
+}
 
-  // Calculate Max Y for scale
-  const totals = data.map((d) => (Object.values(d.values) as number[]).reduce((a, b) => a + b, 0));
-  const maxTotal = Math.max(...totals) * 1.1 || 10;
-
-  const barWidth = Math.min(((width - paddingX * 2) / data.length) * 0.6, 50);
-
-  const getX = (index: number) =>
-    paddingX +
-    index * ((width - paddingX * 2) / data.length) +
-    ((width - paddingX * 2) / data.length - barWidth) / 2;
-  const getY = (val: number) => height - paddingY - (val / maxTotal) * (height - paddingY * 2);
-
-  if (data.length === 0)
-    return <div className="h-full flex items-center justify-center text-gray-400"> {t("暂无数据")} </div>;
-
+const StackedBarChart = ({ data, mode }: { data: ImpactRow[]; mode: ImpactMode }) => {
+  const [page, setPage] = useState(0);
+  const daily = mode === "daily";
+  const start = page * pageSize;
+  const option = useMemo(
+    () => chartOption(daily ? data.slice(start, start + pageSize) : data, daily),
+    [data, daily, start],
+  );
   return (
-    <div ref={containerRef} className="w-full h-full relative group">
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-full overflow-visible">
-        {/* Grid Lines */}
-        {[0, 0.25, 0.5, 0.75, 1].map((tick, i) => (
-          <g key={i}>
-            <line
-              x1={paddingX}
-              y1={getY(maxTotal * tick)}
-              x2={width}
-              y2={getY(maxTotal * tick)}
-              stroke="#f3f4f6"
-              strokeDasharray="4 4"
-            />
-            <text
-              x={paddingX - 10}
-              y={getY(maxTotal * tick) + 4}
-              textAnchor="end"
-              fontSize="10"
-              fill="#9ca3af"
-            >
-              {(maxTotal * tick).toFixed(0)}
-            </text>
-          </g>
-        ))}
-
-        {data.map((item, i) => {
-          let currentY = height - paddingY;
-          // console.log("item.values", item.values);
-          const allValuesAreZero = Object.values(item.values).every((val) => val === 0);
-          if (allValuesAreZero) return null;
-          return (
-            <g key={i}>
-              {item.values &&
-                Object.entries(item.values).map(([type, val]) => {
-                  const v = val as number;
-                  if (v <= 0) return null;
-                  const barH = (v / maxTotal) * (height - paddingY * 2);
-                  const y = currentY - barH;
-                  currentY = y;
-                  return (
-                    <rect
-                      key={type}
-                      x={getX(i)}
-                      y={y}
-                      width={barWidth}
-                      height={barH}
-                      fill={EVENT_CONFIG[type as EventType].color}
-                      className="hover:opacity-80 transition-opacity cursor-pointer"
-                      onMouseMove={(e) => {
-                        if (containerRef.current) {
-                          const rect = containerRef.current.getBoundingClientRect();
-                          setTooltipData({
-                            x: e.clientX - rect.left,
-                            y: e.clientY - rect.top,
-                            label: item.label,
-                            type: type as EventType,
-                            value: v,
-                          });
-                        }
-                      }}
-                      onMouseLeave={() => setTooltipData(null)}
-                    />
-                  );
-                })}
-              <text
-                x={getX(i) + barWidth / 2}
-                y={height - 5}
-                textAnchor="middle"
-                fontSize="6"
-                fill="#6b7280"
-                className="select-none"
-                transform={
-                  mode === "daily" ? `rotate(0, ${getX(i) + barWidth / 2}, ${height - 5})` : undefined
-                }
-              >
-                {item.label.length > 6 ? item.label.substring(0, 6) + "..." : item.label}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
-
-      {tooltipData && (
-        <div
-          className="absolute z-50 bg-gray-900/95 backdrop-blur-sm text-white text-xs rounded-lg shadow-xl p-3 pointer-events-none border border-white/10"
-          style={{
-            left: tooltipData.x,
-            top: tooltipData.y,
-            transform: "translate(-50%, -100%) translateY(-10px)", // Center horizontally above cursor
-            minWidth: "150px",
-          }}
-        >
-          <div className="font-bold text-gray-200 mb-1 border-b border-white/20 pb-1">
-            {tooltipData.label}
-          </div>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5">
-              <div
-                className="w-2 h-2 rounded-full"
-                style={{ backgroundColor: EVENT_CONFIG[tooltipData.type].color }}
-              >
-                {" "}
-              </div>
-              <span className="text-gray-300"> {EVENT_CONFIG[tooltipData.type].label} </span>
-            </div>
-            <span className="font-mono font-bold">
-              {tooltipData.value > 0 ? tooltipData.value.toFixed(0) : tooltipData.value.toFixed(2)} %
-              {/* {mode === "daily" ? "%" : " %"} */}
+    <section className="impact-panel impact-chart">
+      <div className="impact-heading">
+        <h3>
+          <BarChart3 size={16} />
+          {daily ? t("各场地影响对比") : t("月度趋势分析")}
+        </h3>
+        <span className="impact-unit">{daily ? t("影响率") : t("每日损失构成")}</span>
+        {daily && data.length > pageSize && (
+          <div className="impact-chart-pages">
+            <span>
+              {start + 1}–{Math.min(start + pageSize, data.length)} / {data.length}
             </span>
+            <Button
+              size="small"
+              aria-label={t("上一页")}
+              icon={<ChevronLeft size={14} />}
+              disabled={start === 0}
+              onClick={() => setPage(page - 1)}
+            />
+            <Button
+              size="small"
+              aria-label={t("下一页")}
+              icon={<ChevronRight size={14} />}
+              disabled={start + pageSize >= data.length}
+              onClick={() => setPage(page + 1)}
+            />
           </div>
-        </div>
+        )}
+      </div>
+      {data.some((row) => row.total > 0) ? (
+        <ReactEcharts className="impact-bars" option={option} />
+      ) : (
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("暂无数据")} />
       )}
-    </div>
+    </section>
   );
 };
-
 export default StackedBarChart;

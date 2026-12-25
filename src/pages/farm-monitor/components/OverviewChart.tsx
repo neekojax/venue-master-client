@@ -18,6 +18,7 @@ interface OverviewChartProps {
   timeRange: TimeRange;
   lastUpdated: string;
   loading?: boolean;
+  error?: boolean;
   onTimeRangeChange: (range: TimeRange) => void;
   onRefresh: () => void;
 }
@@ -67,6 +68,7 @@ export default function OverviewChart({
   timeRange,
   lastUpdated,
   loading = false,
+  error = false,
   onTimeRangeChange,
   onRefresh,
 }: OverviewChartProps) {
@@ -275,7 +277,23 @@ export default function OverviewChart({
         })}
       </div>
       <Spin spinning={loading}>
-        <ReactEcharts option={option} style={{ height: 280, width: "100%" }} />
+        {data.length ? (
+          <ReactEcharts option={option} style={{ height: 280, width: "100%" }} />
+        ) : (
+          <div className="flex h-[280px] items-center justify-center gap-2 text-sm text-slate-500">
+            {!loading &&
+              (error ? (
+                <>
+                  {t("监控数据加载失败")}
+                  <Button size="small" onClick={onRefresh}>
+                    {t("重试")}
+                  </Button>
+                </>
+              ) : (
+                t("等待监控数据上报")
+              ))}
+          </div>
+        )}
       </Spin>
     </div>
   );

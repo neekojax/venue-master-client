@@ -111,7 +111,8 @@ const VenueManagement: React.FC = () => {
   const { allows } = useOrganizationPermissions();
   const canCreate = allows("venue:create");
   const canEdit = allows("venue:update");
-  const sheets = useGoogleSheets(poolType, canEdit, allows("venue:manage"));
+  const sheets = useGoogleSheets(poolType, allows);
+  const sheetColumnWidth = canEdit ? 218 : 120;
   const canImport = allows("power-consumption:import");
 
   // 按矿池 ID 把账户的租赁状态补到场地列表。
@@ -400,13 +401,32 @@ const VenueManagement: React.FC = () => {
       },
     },
   ];
-  if (canEdit) {
+  if (sheets.enabled) {
     columns.push({
-      title: t("Google 表格"),
+      title:
+        !canEdit && sheets.query.isError ? (
+          <Tooltip title={t("加载失败，重试")}>
+            <Button
+              size="small"
+              type="link"
+              className="!px-0"
+              icon={<SyncOutlined spin={sheets.query.isFetching} />}
+              onClick={() => sheets.query.refetch()}
+              aria-label={t("Google 表格") + " " + t("加载失败，重试")}
+            >
+              {t("Google 表格")}
+            </Button>
+          </Tooltip>
+        ) : (
+          t("Google 表格")
+        ),
       key: "googleSheet",
-      width: 218,
+      width: sheetColumnWidth,
+      align: canEdit ? "left" : "center",
       render: (_, record) => sheets.cell(record.id, record.venue_name),
     });
+  }
+  if (canEdit) {
     columns.push({
       title: t("操作"),
       key: "action",
@@ -517,13 +537,18 @@ const VenueManagement: React.FC = () => {
           <Button
             size="middle"
             icon={<SyncOutlined />}
-            loading={venuesQuery.isFetching || mainPoolsQuery.isFetching || backupPoolsQuery.isFetching}
+            loading={
+              venuesQuery.isFetching ||
+              mainPoolsQuery.isFetching ||
+              backupPoolsQuery.isFetching ||
+              sheets.query.isFetching
+            }
             onClick={() =>
               Promise.all([
                 venuesQuery.refetch(),
                 mainPoolsQuery.refetch(),
                 backupPoolsQuery.refetch(),
-                ...(canEdit ? [sheets.query.refetch()] : []),
+                ...(sheets.enabled ? [sheets.query.refetch()] : []),
               ])
             }
           >
@@ -555,7 +580,9 @@ const VenueManagement: React.FC = () => {
         columns={columns}
         dataSource={filteredVenues}
         rowKey="id"
-        scroll={{ x: venueNameColumnWidth + 804 + (canEdit ? 290 : 0) }}
+        scroll={{
+          x: venueNameColumnWidth + 804 + (sheets.enabled ? sheetColumnWidth : 0) + (canEdit ? 72 : 0),
+        }}
         pagination={{
           current: currentPage,
           pageSize,

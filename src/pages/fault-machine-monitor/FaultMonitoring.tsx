@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { ReloadOutlined } from "@ant-design/icons";
 import { Alert, Button, DatePicker, Form, Segmented } from "antd";
 import dayjs from "dayjs";
+import MonitorSiteState from "@/components/monitor-site-state";
+import { monitorSiteState } from "@/components/monitor-site-state/state";
 import AbnormalLogPanel, { type AbnormalLogSearchValues } from "./components/AbnormalLogPanel";
 import FaultStatsPanel from "./components/FaultStatsPanel";
 import { buildAbnormalLogQueryParams } from "./api";
@@ -62,8 +64,10 @@ export default function FaultMonitoring({ toolbar }: { toolbar: HTMLDivElement |
 
   const useMock = USE_FAULT_MONITOR_MOCK;
 
-  const { data: boundSitesRes } = useBoundSites(poolType);
+  const sitesQuery = useBoundSites(poolType);
+  const { data: boundSitesRes } = sitesQuery;
 
+  const summaryQuery = useAbnormalLogsSiteSummary(poolType, statsTimeMode, statsSelectedDate, !useMock);
   const {
     data: summaryRes,
     isLoading: isSummaryLoading,
@@ -71,7 +75,7 @@ export default function FaultMonitoring({ toolbar }: { toolbar: HTMLDivElement |
     isError: isSummaryError,
     error: summaryError,
     refetch: refetchSummary,
-  } = useAbnormalLogsSiteSummary(poolType, statsTimeMode, statsSelectedDate, !useMock);
+  } = summaryQuery;
 
   const {
     data: detailRes,
@@ -87,13 +91,14 @@ export default function FaultMonitoring({ toolbar }: { toolbar: HTMLDivElement |
     [tableFilters, page, pageSize],
   );
 
+  const logsQuery = useAbnormalLogs(poolType, listQueryParams, !useMock);
   const {
     data: logsRes,
     isLoading: isLogsLoading,
     isError: isLogsError,
     error: logsError,
     refetch: refetchLogs,
-  } = useAbnormalLogs(poolType, listQueryParams, !useMock);
+  } = logsQuery;
 
   const siteSummaryData = useMemo((): AbnormalLogsSiteSummaryData | undefined => {
     void mockRefreshTick;
@@ -169,6 +174,11 @@ export default function FaultMonitoring({ toolbar }: { toolbar: HTMLDivElement |
 
   /** 表格筛选用绑定场地列表，与运维大盘选中场地无关 */
   const tableSiteOptions = boundSiteOptions;
+  const awaitingReport =
+    statsTimeMode === "24h" &&
+    !sitesQuery.isError &&
+    boundSiteOptions.length > 0 &&
+    !boundSitesRes?.data?.list?.some((site: BoundSiteItem) => site.latest_probe_task);
 
   const handleStatsRefresh = useCallback(() => {
     if (useMock) {
@@ -223,6 +233,35 @@ export default function FaultMonitoring({ toolbar }: { toolbar: HTMLDivElement |
     return (logsError as Error)?.message || i18nT("故障日志列表加载失败");
   }, [useMock, isLogsError, logsError]);
 
+  // 场地解绑后仍可查历史日志。切换统计日期、搜索或翻页时也要保留操作入口。
+  const hasLogFilters = Object.values(tableFilters).some(Boolean);
+  const filtered = statsTimeMode !== "24h" || page > 1 || hasLogFilters;
+  const hasHistory =
+    siteDistribution.length > 0 ||
+    (siteSummaryData?.totalCount ?? 0) > 0 ||
+    logTotal > 0 ||
+    logList.length > 0;
+  const siteState = monitorSiteState(
+    useMock || boundSiteOptions.length > 0 || hasHistory || filtered,
+    sitesQuery.status,
+    summaryQuery.status,
+    logsQuery.status,
+  );
+  if (siteState !== "ready") {
+    return (
+      <MonitorSiteState
+        kind="faults"
+        state={siteState}
+        refreshing={sitesQuery.isFetching || isSummaryFetching || logsQuery.isFetching}
+        onRefresh={() => {
+          void sitesQuery.refetch();
+          void refetchSummary();
+          void refetchLogs();
+        }}
+      />
+    );
+  }
+
   return (
     <div className="fault-page fault-monitor-page flex min-h-full flex-col gap-4">
       {toolbar &&
@@ -272,18 +311,35 @@ export default function FaultMonitoring({ toolbar }: { toolbar: HTMLDivElement |
           }
         />
       ) : null}
-      <FaultStatsPanel
-        timeMode={statsTimeMode}
-        timeLabel={statsTimeLabel}
-        loading={statsLoading}
-        siteDistribution={siteDistribution}
-        frequencyPoints={frequencyPoints}
-        codeDistribution={codeDistribution}
-        selectedSiteCode={selectedStatsSiteCode}
-        selectedSiteName={selectedStatsSiteName}
-        selectedSiteCount={selectedSiteCount}
-        onSiteSelect={handleStatsSiteSelect}
-      />
+      {(!isSummaryError || siteDistribution.length > 0) && (
+        <FaultStatsPanel
+          timeMode={statsTimeMode}
+          timeLabel={statsTimeLabel}
+          loading={statsLoading}
+          siteDistribution={siteDistribution}
+          frequencyPoints={frequencyPoints}
+          codeDistribution={codeDistribution}
+          selectedSiteCode={selectedStatsSiteCode}
+          selectedSiteName={selectedStatsSiteName}
+          selectedSiteCount={selectedSiteCount}
+          onSiteSelect={handleStatsSiteSelect}
+          detailError={isDetailError}
+          awaitingReport={awaitingReport}
+        />
+      )}
+
+      {!useMock && sitesQuery.isError && (
+        <Alert
+          type="warning"
+          showIcon
+          message={i18nT("场地列表加载失败")}
+          action={
+            <Button size="small" onClick={() => void sitesQuery.refetch()}>
+              {i18nT("重试")}
+            </Button>
+          }
+        />
+      )}
 
       {logsErrorMessage ? (
         <Alert
@@ -302,6 +358,9 @@ export default function FaultMonitoring({ toolbar }: { toolbar: HTMLDivElement |
         form={form}
         siteOptions={tableSiteOptions}
         exportFilters={tableFilters}
+        emptyText={
+          isLogsError ? i18nT("故障日志列表加载失败") : hasLogFilters ? i18nT("暂无匹配数据") : undefined
+        }
         venueType={poolType}
         logs={logList}
         total={logTotal}

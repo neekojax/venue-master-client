@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ArrowDownOutlined, SearchOutlined } from "@ant-design/icons";
-import { Input, Spin, Tooltip, Typography } from "antd";
+import { Button, Input, Tooltip, Typography } from "antd";
 import { FARM_MONITOR_TOP_HEIGHT } from "../constants";
 import type { FarmSite } from "../mockData";
 import { formatTotalHashrateE } from "../utils";
@@ -21,7 +21,6 @@ interface FarmSiteListProps {
   sortDesc: boolean;
   onToggleSort: () => void;
   selectedId: string | null;
-  loading?: boolean;
   onSelect: (id: string | null) => void;
 }
 
@@ -30,7 +29,6 @@ export default function FarmSiteList({
   sortDesc,
   onToggleSort,
   selectedId,
-  loading,
   onSelect,
 }: FarmSiteListProps) {
   const [keyword, setKeyword] = useState("");
@@ -78,12 +76,13 @@ export default function FarmSiteList({
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-1">
-        {loading ? (
-          <div className="flex items-center justify-center py-16">
-            <Spin />
+        {filteredSites.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 py-8 text-sm text-slate-500">
+            {t("暂无匹配场地")}
+            <Button type="link" size="small" onClick={() => setKeyword("")}>
+              {t("清空搜索")}
+            </Button>
           </div>
-        ) : filteredSites.length === 0 ? (
-          <div className="py-8 text-center text-gray-400 text-sm">{t("暂无匹配场地")}</div>
         ) : (
           filteredSites.map((site) => {
             const active = selectedId === site.id;

@@ -13,6 +13,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Button, DatePicker, Empty, Input, message, Popover, Select, Table, Tag, Typography } from "antd";
 import type { ColumnsType, SorterResult, SortOrder } from "antd/es/table/interface";
 import dayjs from "dayjs";
+import MonitorSiteState from "@/components/monitor-site-state";
+import { monitorSiteState } from "@/components/monitor-site-state/state";
 import {
   type AbnormalAnalysisDetailItem,
   type AbnormalAnalysisDetailMinerCodeGroup,
@@ -28,6 +30,7 @@ import {
   type SiteAnomalySiteListResponse,
   type SiteAnomalyStatsResponse,
 } from "./api";
+import { hasAnomalyHistory } from "./observations";
 import { Overview, RetryNotice } from "./Overview";
 import useAuthRedirect from "@/hooks/useAuthRedirect";
 import { useSelector, useSettingsStore } from "@/stores";
@@ -382,6 +385,35 @@ function AnalysisWorkspace({ poolType }: { poolType: string }) {
     },
   ];
 
+  // 昨日场地列表可能为空，仍要允许查阅其他时间段的统计和矿机明细。
+  const siteState = monitorSiteState(
+    sites.length > 0 ||
+      !!site ||
+      hasFilters ||
+      detailPage > 1 ||
+      hasAnomalyHistory(trendQuery.data) ||
+      detailTotal > 0 ||
+      detailList.length > 0 ||
+      minerOptions.length > 0,
+    sitesQuery.status,
+    trendQuery.status,
+    detailQuery.status,
+  );
+  if (siteState !== "ready") {
+    return (
+      <MonitorSiteState
+        kind="anomalies"
+        state={siteState}
+        refreshing={sitesQuery.isFetching || trendQuery.isFetching || detailQuery.isFetching}
+        onRefresh={() => {
+          void sitesQuery.refetch();
+          void trendQuery.refetch();
+          void detailQuery.refetch();
+        }}
+      />
+    );
+  }
+
   const scopeLabel = site?.siteName ?? t("全部场地");
   const appliedAdvancedFilters = [
     filters.hashBoardSN && t("算力板序列号"),
@@ -617,7 +649,10 @@ function AnalysisWorkspace({ poolType }: { poolType: string }) {
               emptyText: detailQuery.isLoading ? null : detailQuery.isError ? (
                 <RetryNotice retry={() => void detailQuery.refetch()} />
               ) : (
-                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("暂无数据")} />
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={hasFilters || site ? t("暂无匹配数据") : t("暂无数据")}
+                />
               ),
             }}
           />

@@ -23,7 +23,7 @@ const EventImpactAnalysis: React.FC = () => {
 
         {/* Tabs */}
         <div
-          className="flex items-center gap-3 shrink-0 sm:ml-auto"
+          className="flex items-center gap-1 sm:gap-3 shrink-0 sm:ml-auto max-w-full overflow-x-auto whitespace-nowrap max-sm:[&>button]:px-1 max-sm:[&>button]:gap-1"
           role="tablist"
           aria-label={t("事件管理视图")}
         >

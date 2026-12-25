@@ -50,7 +50,7 @@ export default function ResizableHeaderCell({
       style={{
         ...(style as CSSProperties),
         width,
-        position: "relative",
+        position: style?.position ?? "relative",
       }}
     >
       {children}
