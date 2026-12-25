@@ -1,13 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { DownloadOutlined } from "@ant-design/icons";
-import { Button, DatePicker, Table } from "antd";
+import { useQuery } from "@tanstack/react-query";
+import { Alert, Button, DatePicker, Table } from "antd";
 import type { RangePickerProps } from "antd/es/date-picker";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import isSameOrAfter from "dayjs/plugin/isSameOrAfter";
 import isSameOrBefore from "dayjs/plugin/isSameOrBefore";
 import * as XLSX from "xlsx";
+import { reportDate } from "../data-summary/model";
 import { useSelector, useSettingsStore } from "@/stores";
 import { formatHashrate } from "@/utils/num";
 
@@ -39,15 +41,11 @@ const App: React.FC = () => {
   const params = useParams<{ venueId: string; venueName: string }>();
   const venueId = params.venueId!;
   const venueName = params.venueName!;
-  const [loading, setLoading] = useState(false); // 👈 加载状态
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
 
   const tableRef = useRef<HTMLDivElement>(null);
   const [isTableFixed, setIsTableFixed] = useState(false);
 
-  // const [data, setData] = useState<DataType[]>([]);
-
-  const [filteredData, setFilteredData] = useState<DataType[]>([]);
   const [pageSize, setPageSize] = useState(20);
 
   useEffect(() => {
@@ -210,17 +208,22 @@ const App: React.FC = () => {
     },
   ];
 
-  const fetchReportData = async () => {
-    setLoading(true); // 👈 开始加载
+  const [searchParams] = useSearchParams();
+  const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs] | null>(() => {
+    const end = reportDate(searchParams.get("date")) ?? dayjs();
+    return [end.subtract(1, "month"), end];
+  });
 
-    try {
-      // 检查 dateRange 是否存在
-      if (!dateRange) {
-        console.error("dateRange is null");
-        setLoading(false);
-        return;
-      }
-
+  const {
+    data: filteredData = [],
+    isFetching: loading,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ["data-summary", "list", poolType, venueId, dateRange?.map((day) => day.format("YYYY-MM-DD"))],
+    enabled: !!dateRange,
+    queryFn: async () => {
+      if (!dateRange) return [];
       const reportData = await fetchEfficiencyMachineStat(
         dateRange[0].format("YYYY-MM-DD"),
         dateRange[1].format("YYYY-MM-DD"),
@@ -273,35 +276,12 @@ const App: React.FC = () => {
           }
         });
       }
-      setFilteredData(newReportData);
-    } catch (error) {
-      console.error("获取日报数据失败:", error);
-    } finally {
-      setLoading(false); // 👈 请求结束，关闭加载
-    }
-  };
-
-  // 日期筛选
-  // 先定义日期范围 state，默认为最近1个月
-  const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs] | null>([
-    dayjs().subtract(1, "months"),
-    dayjs(),
-  ]);
-
-  // 拉取数据
-  useEffect(() => {
-    // 检查 dateRange 是否存在
-    if (!dateRange) {
-      console.error("dateRange is null");
-      return;
-    }
-    fetchReportData();
-  }, [venueId, dateRange]);
+      return newReportData;
+    },
+  });
 
   const onDateChange: RangePickerProps["onChange"] = (dates) => {
     setDateRange(dates as [dayjs.Dayjs, dayjs.Dayjs] | null);
-    console.log(dateRange, dates);
-    fetchReportData();
   };
 
   // 导出 Excel
@@ -447,6 +427,18 @@ const App: React.FC = () => {
           <h1 className="text-3xl font-bold text-gray-900">{venueName}</h1>
         </div>
       </header>
+      {isError && (
+        <Alert
+          type="warning"
+          showIcon
+          message={i18nT("加载数据失败，请稍后重试")}
+          action={
+            <Button size="small" onClick={() => refetch()}>
+              {i18nT("重试")}
+            </Button>
+          }
+        />
+      )}
 
       <div
         ref={tableRef}
@@ -457,7 +449,7 @@ const App: React.FC = () => {
         <div className="mb-6 flex items-center justify-between gap-4">
           <RangePicker
             onChange={onDateChange}
-            defaultValue={[dayjs().subtract(1, "months"), dayjs()]}
+            value={dateRange}
             disabledDate={(current, { from }) => {
               if (!from) return false;
               // 限制最大选择范围为2个月

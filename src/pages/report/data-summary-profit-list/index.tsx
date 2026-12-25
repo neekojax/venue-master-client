@@ -1,13 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { DownloadOutlined } from "@ant-design/icons";
-import { Button, DatePicker, Table } from "antd";
+import { useQuery } from "@tanstack/react-query";
+import { Alert, Button, DatePicker, Table } from "antd";
 import type { DatePickerProps } from "antd/es/date-picker";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import isSameOrAfter from "dayjs/plugin/isSameOrAfter";
 import isSameOrBefore from "dayjs/plugin/isSameOrBefore";
 import * as XLSX from "xlsx";
+import { reportDate } from "../data-summary/model";
 import { useSelector, useSettingsStore } from "@/stores";
 
 import { t as i18nT } from "@/locales";
@@ -39,15 +41,11 @@ const App: React.FC = () => {
   const params = useParams<{ venueId: string; venueName: string }>();
   const venueId = params.venueId!;
   const venueName = params.venueName!;
-  const [loading, setLoading] = useState(false); // 👈 加载状态
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
 
   const tableRef = useRef<HTMLDivElement>(null);
   const [isTableFixed, setIsTableFixed] = useState(false);
 
-  // const [data, setData] = useState<DataType[]>([]);
-
-  const [filteredData, setFilteredData] = useState<DataType[]>([]);
   const [pageSize, setPageSize] = useState(20);
 
   useEffect(() => {
@@ -230,17 +228,21 @@ const App: React.FC = () => {
     // },
   ];
 
-  const fetchReportData = async () => {
-    setLoading(true); // 👈 开始加载
+  const [searchParams] = useSearchParams();
+  const [selectedDate, setSelectedDate] = useState<dayjs.Dayjs | null>(
+    () => reportDate(searchParams.get("date")) ?? dayjs().subtract(1, "day"),
+  );
 
-    try {
-      // 检查 selectedDate 是否存在
-      if (!selectedDate) {
-        console.error("selectedDate is null");
-        setLoading(false);
-        return;
-      }
-
+  const {
+    data: filteredData = [],
+    isFetching: loading,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ["data-summary", "profit-list", poolType, venueId, selectedDate?.format("YYYY-MM-DD")],
+    enabled: !!selectedDate,
+    queryFn: async () => {
+      if (!selectedDate) return [];
       const reportData = await fetchDailyVenueHostingStat(selectedDate.format("YYYY-MM-DD"), poolType);
       const newReportData: DataType[] = [];
       if (reportData && Array.isArray(reportData.data)) {
@@ -263,30 +265,12 @@ const App: React.FC = () => {
         }));
         newReportData.push(...mapped);
       }
-      setFilteredData(newReportData);
-    } catch (error) {
-      console.error("获取日报数据失败:", error);
-    } finally {
-      setLoading(false); // 👈 请求结束，关闭加载
-    }
-  };
-
-  // 日期筛选：改为单个日期而非区间，默认选择一个月前的日期
-  // 日期筛选：改为单个日期而非区间，默认选择当前日期的前一天
-  const [selectedDate, setSelectedDate] = useState<dayjs.Dayjs | null>(dayjs().subtract(1, "day"));
-
-  // 拉取数据
-  useEffect(() => {
-    if (!selectedDate) {
-      console.error("selectedDate is null");
-      return;
-    }
-    fetchReportData();
-  }, [venueId, selectedDate]);
+      return newReportData;
+    },
+  });
 
   const onDateChange: DatePickerProps["onChange"] = (date) => {
     setSelectedDate(date);
-    fetchReportData();
   };
 
   // 导出 Excel
@@ -432,6 +416,18 @@ const App: React.FC = () => {
           <h1 className="text-3xl font-bold text-gray-900">{venueName}</h1>
         </div>
       </header>
+      {isError && (
+        <Alert
+          type="warning"
+          showIcon
+          message={i18nT("加载数据失败，请稍后重试")}
+          action={
+            <Button size="small" onClick={() => refetch()}>
+              {i18nT("重试")}
+            </Button>
+          }
+        />
+      )}
 
       <div
         ref={tableRef}
@@ -440,11 +436,7 @@ const App: React.FC = () => {
         }`}
       >
         <div className="mb-6 flex items-center justify-between gap-4">
-          <DatePicker
-            onChange={onDateChange}
-            defaultValue={dayjs().subtract(1, "day")}
-            value={selectedDate || undefined}
-          />
+          <DatePicker onChange={onDateChange} value={selectedDate} />
           <Button
             type="primary"
             icon={<DownloadOutlined />}

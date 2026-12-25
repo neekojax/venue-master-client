@@ -1,7 +1,10 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { CopyOutlined, EyeOutlined } from "@ant-design/icons";
+import React, { useMemo, useState } from "react";
+import { CopyOutlined } from "@ant-design/icons";
+import { useQuery } from "@tanstack/react-query";
 import { Button, message, Modal, Spin } from "antd";
+import { FileText } from "lucide-react";
 import { fetchSummaryOverview } from "../../api";
+import { fmt, numberValue } from "../model";
 import { useSelector, useSettingsStore } from "@/stores";
 
 import { t } from "@/locales";
@@ -10,39 +13,26 @@ import type { SummaryOverview } from "@/pages/report/type";
 const OverviewModel: React.FC<{ chartDate: string }> = ({ chartDate }) => {
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [overview, setOverview] = useState<SummaryOverview | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    if (!chartDate) return;
-    setLoading(true);
-    fetchSummaryOverview(chartDate, poolType)
-      .then((res) => {
-        setOverview(res?.data ?? null);
-      })
-      .catch((err) => {
-        console.error(err);
-        message.error(t("加载数据失败，请稍后重试"));
-      })
-      .finally(() => setLoading(false));
-  }, [open, chartDate, poolType]);
+  const {
+    data: overview,
+    isFetching: loading,
+    isError,
+  } = useQuery<SummaryOverview | null>({
+    queryKey: ["data-summary", "brief", chartDate, poolType],
+    queryFn: async () => (await fetchSummaryOverview(chartDate, poolType)).data ?? null,
+    enabled: open,
+  });
 
   const summaryText = useMemo(() => {
-    if (!overview) {
-      return t("日期：{{chartDate}} 矿机类型：{{poolType}}", { chartDate: chartDate, poolType: poolType });
-    }
-    const p = (n: number, digits = 2) => {
-      const sign = n >= 0 ? t("上升") : t("下降");
-      const abs = Math.abs(n).toFixed(digits);
-      return { sign, abs };
+    if (isError) return t("加载数据失败，请稍后重试");
+    if (!overview) return loading ? "" : t("暂无数据");
+    const p = (n: number) => {
+      const value = numberValue(n);
+      if (value === null) return { sign: "", abs: "—" };
+      return { sign: value >= 0 ? t("上升") : t("下降"), abs: fmt(Math.abs(value)) };
     };
-    const fmtUSD = (n: number | string, digits = 2) => {
-      const num = typeof n === "string" ? Number(n) : n;
-      return num.toLocaleString(undefined, { maximumFractionDigits: digits });
-    };
-    const fmtEH = (n: number, digits = 2) => `${Number(n).toFixed(digits)}EH/S`;
-    const fmtPercent = (n: number, digits = 2) => `${Number(n).toFixed(digits)}%`;
+    const fmtEH = (n: number) => fmt(n, 2, " EH/s");
+    const fmtPercent = (n: number) => fmt(n, 2, "%");
     const priceDiff = p(overview.btcPriceDiff);
     const netHashDiff = p(overview.networkHashRateDiff);
     const shareDiff = p(overview.hashMarketShareDiff);
@@ -51,7 +41,7 @@ const OverviewModel: React.FC<{ chartDate: string }> = ({ chartDate }) => {
     lines.push(t("1.市场行情"));
     lines.push(
       t("今日市价{{value}}$，相比昨日同期{{sign}}{{abs}}%；", {
-        value: fmtUSD(overview.btcPrice, 0),
+        value: fmt(overview.btcPrice, 0),
         sign: priceDiff.sign,
         abs: priceDiff.abs,
       }),
@@ -79,12 +69,12 @@ const OverviewModel: React.FC<{ chartDate: string }> = ({ chartDate }) => {
       t(
         "3.昨日产出{{value}}枚，价值{{value2}}$；MTD产出{{value3}}枚，MTD产出价值{{value4}}$，累计产出{{value5}}枚，累计产出价值{{value6}}$；",
         {
-          value: Number(overview.btcOutput).toFixed(2),
-          value2: fmtUSD(overview.usdOutput, 0),
-          value3: Number(overview.mtdBtcOutput).toFixed(2),
-          value4: fmtUSD(overview.mtdUsdOutput, 0),
-          value5: Number(overview.cumulativeBtcOutput).toFixed(2),
-          value6: fmtUSD(overview.cumulativeUsdOutput, 0),
+          value: fmt(overview.btcOutput, 2),
+          value2: fmt(overview.usdOutput, 0),
+          value3: fmt(overview.mtdBtcOutput, 2),
+          value4: fmt(overview.mtdUsdOutput, 0),
+          value5: fmt(overview.cumulativeBtcOutput, 2),
+          value6: fmt(overview.cumulativeUsdOutput, 0),
         },
       ),
     );
@@ -92,12 +82,12 @@ const OverviewModel: React.FC<{ chartDate: string }> = ({ chartDate }) => {
     lines.push(
       t("4. 共计影响日算力") +
         t("{{value}}E，影响日产出{{value2}}枚", {
-          value: Number(overview.powerImpact).toFixed(2),
-          value2: Number(overview.outputImpact).toFixed(4),
+          value: fmt(overview.powerImpact, 2),
+          value2: fmt(overview.outputImpact, 4),
         }),
     );
     return lines.join("\n");
-  }, [overview, chartDate, poolType]);
+  }, [overview, loading, isError]);
 
   const handleCopy = async () => {
     try {
@@ -115,22 +105,28 @@ const OverviewModel: React.FC<{ chartDate: string }> = ({ chartDate }) => {
         document.body.removeChild(textarea);
       }
       message.success(t("已复制到剪贴板"));
-    } catch (e) {
-      console.error(e);
+    } catch {
       message.error(t("复制失败，请手动选择后复制"));
     }
   };
 
   return (
     <>
-      <Button icon={<EyeOutlined />} onClick={() => setOpen(true)}>
-        {t("数据概览")}
+      <Button icon={<FileText />} onClick={() => setOpen(true)}>
+        {t("文字简报")}
       </Button>
       <Modal
         title={
-          <div className="flex items-center justify-between">
-            <span>{t("数据概览")}</span>
-            <Button type="link" icon={<CopyOutlined />} onClick={handleCopy}>
+          <div className="flex items-center gap-3">
+            <span>
+              {t("文字简报")} · {poolType} · {chartDate}
+            </span>
+            <Button
+              type="link"
+              icon={<CopyOutlined />}
+              disabled={loading || isError || !overview}
+              onClick={handleCopy}
+            >
               {t("复制")}
             </Button>
           </div>
