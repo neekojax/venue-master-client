@@ -1,0 +1,271 @@
+.workspace {
+  container-type: inline-size;
+  color: #1d2b43;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.heading,
+.filters,
+.title,
+.footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.heading {
+  margin-bottom: 16px;
+}
+.heading h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 650;
+}
+.heading > span {
+  background: #e6efff;
+  padding: 3px 10px;
+  color: #165dcc;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 5px;
+}
+.heading button {
+  margin-inline-start: auto;
+}
+.panel {
+  background: #fff;
+  border-radius: 12px;
+  padding: 4px 22px 16px;
+}
+.panel :global(.ant-tabs-tab) {
+  font-size: 15px;
+  padding-block: 15px;
+}
+.single {
+  margin: 0 0 16px;
+  border-bottom: 1px solid #edf0f5;
+  font-size: 16px;
+  font-weight: 600;
+  padding-block: 15px;
+}
+.filters {
+  margin-bottom: 16px;
+}
+.filters :global(.ant-select) {
+  min-width: 150px;
+}
+.range {
+  width: 300px;
+  max-width: 100%;
+}
+.table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  border-collapse: separate;
+  line-height: 1.55;
+}
+.table th,
+.table td {
+  padding: 16px 12px;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid #edf0f5;
+  overflow-wrap: anywhere;
+}
+.table th {
+  padding-block: 12px;
+  color: #52657f;
+  background: #f5f7fb;
+  font-size: 13px;
+  font-weight: 600;
+}
+.table th:first-child {
+  border-radius: 7px 0 0 7px;
+}
+.table th:last-child {
+  border-radius: 0 7px 7px 0;
+  width: 112px;
+}
+.table th:nth-child(2),
+.table th:nth-last-child(2) {
+  width: 18%;
+}
+.table th:nth-last-child(3),
+.table th:nth-child(3):nth-last-child(4) {
+  width: 112px;
+}
+.table tr:hover td {
+  background: #f9fbff;
+}
+.table .action,
+.table th:last-child {
+  text-align: center;
+}
+.title {
+  gap: 8px;
+  margin-bottom: 3px;
+}
+.title > span:not(.unread),
+.summary,
+.person time,
+.mobileLabel,
+.footer {
+  color: #62738b;
+  font-size: 12px;
+}
+.unread {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e2444b;
+}
+.subject {
+  font-size: 13px;
+}
+.summary {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.person time {
+  display: block;
+  margin-top: 4px;
+}
+.relation {
+  color: #586781;
+  font-size: 13px;
+}
+.relation strong {
+  color: #195ed0;
+  font-weight: 500;
+}
+.status span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 5px;
+  padding: 3px 9px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.status span::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.status [data-status="pending"] {
+  color: #99600a;
+  background: #fff6df;
+}
+.status [data-status="approved"] {
+  color: #077351;
+  background: #e8f8f0;
+}
+.status [data-status="rejected"] {
+  color: #bf333a;
+  background: #fff0ef;
+}
+.footer {
+  margin-top: 16px;
+  justify-content: space-between;
+}
+.empty {
+  display: grid;
+  place-items: center;
+  min-height: 190px;
+}
+.mobileLabel {
+  display: none;
+}
+@container (max-width: 940px) {
+  .panel {
+    padding-inline: 14px;
+  }
+  .filters {
+    gap: 8px;
+  }
+  .filters :global(.ant-select) {
+    min-width: 136px;
+  }
+  .table,
+  .table tbody {
+    display: block;
+  }
+  .table thead {
+    display: none;
+  }
+  .table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    border-top: 1px solid #e7ecf4;
+    padding-block: 14px;
+    gap: 7px 10px;
+  }
+  .table td {
+    border: none;
+    padding: 0;
+  }
+  .application {
+    min-width: 0;
+  }
+  .table .person {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+    flex-wrap: wrap;
+    font-size: 13px;
+  }
+  .mobileLabel {
+    display: inline;
+    min-width: 40px;
+  }
+  .person time {
+    margin: 0;
+  }
+  .table .status {
+    grid-area: 1 / 2;
+    justify-self: end;
+    align-self: start;
+  }
+  .table .relation {
+    grid-area: 4 / 1;
+  }
+  .table .action {
+    grid-area: 4 / 2;
+    justify-self: end;
+  }
+  .action :global(.ant-btn-link) {
+    padding-inline: 0;
+  }
+  .footer {
+    margin-top: 4px;
+  }
+}
+@container (max-width: 580px) {
+  .panel {
+    padding-inline: 12px;
+  }
+  .heading h2 {
+    font-size: 19px;
+  }
+  .filters :global(.ant-select) {
+    flex: 1 1 100px;
+    min-width: 0;
+  }
+  .range {
+    flex: 1 1 calc(100% - 80px);
+    min-width: 200px;
+  }
+  .filters :global(.ant-picker-input input) {
+    font-size: 12px;
+  }
+  .heading {
+    gap: 8px;
+  }
+}

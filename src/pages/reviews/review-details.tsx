@@ -39,6 +39,7 @@ function ReadReceipt({ id, org, actor }: { id: number; org: string; actor: strin
     fetchPost(`/reviews/${id}/read?organization=${encodeURIComponent(org)}`, {})
       .then(() => {
         void client.invalidateQueries({ queryKey: ["review-notifications", actor] });
+        void client.invalidateQueries({ queryKey: ["reviews", actor, org, "workspace"] });
       })
       .catch(() => {
         if (active) setFailed(true);

@@ -7,7 +7,7 @@ function lookup<T>(items: Readonly<Record<string, T>>, key: string): T | undefin
   return Object.prototype.hasOwnProperty.call(items, key) ? items[key] : undefined;
 }
 
-export const statuses: Record<string, string> = { pending: "待审核", approved: "已批准", rejected: "已驳回" };
+export const statuses: Record<string, string> = { pending: "待审核", approved: "已通过", rejected: "已驳回" };
 
 export const reviewObjectNames: Labels = {
   venue: "场地",
