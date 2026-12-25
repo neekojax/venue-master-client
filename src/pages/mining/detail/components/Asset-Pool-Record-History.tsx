@@ -1,23 +1,9 @@
 import React, { useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import { HistoryOutlined, RedoOutlined } from "@ant-design/icons";
-import {
-  Alert,
-  Button,
-  DatePicker,
-  Form,
-  InputNumber,
-  message,
-  Modal,
-  Popconfirm,
-  Radio,
-  Space,
-  Table,
-  Tag,
-} from "antd";
-import type { ColumnType } from "antd/es/table";
+import { Alert, Button, DatePicker, Form, InputNumber, message, Modal, Popconfirm, Radio, Space } from "antd";
 import dayjs, { Dayjs } from "dayjs";
-import { type TimelineRow, withPendingColumns, withPendingRows } from "./pending-timeline";
+import { Plus, RotateCw } from "lucide-react";
+import HashrateTable from "./HashrateTable";
 import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 
 import { t } from "@/locales";
@@ -46,33 +32,6 @@ type AssetPoolRecordFormValues = {
   source_type?: number;
 };
 
-function getOverlappingRecordIds<T extends Pick<AssetPoolRecord, "id" | "start_time" | "end_time">>(
-  records: T[],
-) {
-  const ranges = records.flatMap((record) => {
-    const start = dayjs(record.start_time);
-    if (!start.isValid()) return [];
-    const parsedEnd = record.end_time ? dayjs(record.end_time) : null;
-    const end = parsedEnd?.isValid() ? parsedEnd.valueOf() : Number.POSITIVE_INFINITY;
-    const startValue = start.valueOf();
-    return end <= startValue ? [] : [{ id: record.id, start: startValue, end }];
-  });
-  const overlappingIds = new Set<number>();
-
-  for (let currentIndex = 0; currentIndex < ranges.length; currentIndex += 1) {
-    for (let compareIndex = currentIndex + 1; compareIndex < ranges.length; compareIndex += 1) {
-      const current = ranges[currentIndex];
-      const compared = ranges[compareIndex];
-      if (Math.max(current.start, compared.start) < Math.min(current.end, compared.end)) {
-        overlappingIds.add(current.id);
-        overlappingIds.add(compared.id);
-      }
-    }
-  }
-
-  return overlappingIds;
-}
-
 const CLOUD_POWER_OPTIONS = [
   { label: t("正常"), value: 0 },
   { label: t("云算力"), value: 1 },
@@ -91,36 +50,6 @@ const SOURCE_TYPE_OPTIONS = [
   { label: t("手动调整"), value: 2 },
 ];
 
-function renderCloudPowerTag(value: number | undefined) {
-  const normalizedValue = Number(value ?? 0);
-  const matchedOption = CLOUD_POWER_OPTIONS.find((item) => item.value === normalizedValue);
-
-  const colorMap: Record<number, string> = {
-    0: "default",
-    1: "blue",
-    2: "purple",
-    3: "cyan",
-    4: "volcano",
-  };
-
-  return <Tag color={colorMap[normalizedValue] ?? "default"}>{matchedOption?.label ?? t("正常")}</Tag>;
-}
-
-function renderOverclockTag(value: number | undefined) {
-  const normalizedValue = Number(value ?? 0);
-  return (
-    <Tag color={normalizedValue === 1 ? "gold" : "default"}>{normalizedValue === 1 ? t("是") : t("否")}</Tag>
-  );
-}
-
-function renderSourceTypeTag(value: number | undefined) {
-  const normalizedValue = Number(value ?? 1);
-  const matchedOption = SOURCE_TYPE_OPTIONS.find((item) => item.value === normalizedValue);
-  return (
-    <Tag color={normalizedValue === 2 ? "orange" : "geekblue"}>{matchedOption?.label ?? t("资产同步")}</Tag>
-  );
-}
-
 const AssetPoolRecordHistory: React.FC = () => {
   const { allows, organization } = useOrganizationPermissions();
   const canManage = allows("asset-pool-record:manage");
@@ -135,7 +64,7 @@ const AssetPoolRecordHistory: React.FC = () => {
     poolId,
     enabled: canManage,
   });
-  const { data, isLoading, isError, error } = useAssetPoolRecordList(poolId);
+  const { data, isLoading, isError, error, refetch } = useAssetPoolRecordList(poolId);
   const createMutation = useAssetPoolRecordCreate();
   const updateMutation = useAssetPoolRecordUpdate();
   const deleteMutation = useAssetPoolRecordDelete();
@@ -153,7 +82,6 @@ const AssetPoolRecordHistory: React.FC = () => {
     const list = Array.isArray(data?.data) ? (data.data as AssetPoolRecord[]) : [];
     return [...list].sort((a, b) => dayjs(a.start_time).valueOf() - dayjs(b.start_time).valueOf());
   }, [data]);
-  const overlappingRecordIds = useMemo(() => getOverlappingRecordIds(records), [records]);
 
   const openCreate = () => {
     setEditingRecord(null);
@@ -266,179 +194,50 @@ const AssetPoolRecordHistory: React.FC = () => {
     }
   };
 
-  const columns: ColumnType<TimelineRow>[] = [
-    {
-      title: t("开始时间"),
-      dataIndex: "start_time",
-      key: "start_time",
-      width: 230,
-      render: (value: string, record) => (
-        <span className="inline-flex items-center gap-2">
-          {value}
-          {overlappingRecordIds.has(record.id) ? <Tag color="error">{t("时间重叠")}</Tag> : null}
-        </span>
-      ),
-    },
-    {
-      title: t("结束时间"),
-      dataIndex: "end_time",
-      key: "end_time",
-      width: 160,
-      render: (value: string | undefined) => value || "-",
-    },
-    {
-      title: t("理论算力(PH/s)"),
-      dataIndex: "theoretical_hashrate",
-      key: "theoretical_hashrate",
-      width: 130,
-      render: (value: number | null | undefined) =>
-        value != null && Number.isFinite(Number(value)) ? (Number(value) / 1000).toFixed(3) : "-",
-    },
-    {
-      title: t("托管机器"),
-      dataIndex: "hosted_machine",
-      key: "hosted_machine",
-      width: 110,
-      align: "right",
-    },
-    {
-      title: t("算力类型"),
-      dataIndex: "is_cloud_power",
-      key: "is_cloud_power",
-      width: 170,
-      render: (value: number | undefined) => renderCloudPowerTag(value),
-    },
-    {
-      title: t("租赁算力(P)"),
-      dataIndex: "leased_power",
-      key: "leased_power",
-      width: 120,
-      align: "right",
-      render: (value: number | undefined) => value ?? 0,
-    },
-    {
-      title: t("是否变频"),
-      dataIndex: "is_overclocked",
-      key: "is_overclocked",
-      width: 100,
-      render: (value: number | undefined) => renderOverclockTag(value),
-    },
-    {
-      title: t("变频后单机算力(T)"),
-      dataIndex: "overclock_hashrate_per_machine",
-      key: "overclock_hashrate_per_machine",
-      width: 150,
-      align: "right",
-      render: (value: number | undefined) => value ?? 0,
-    },
-    {
-      title: t("来源类型"),
-      dataIndex: "source_type",
-      key: "source_type",
-      width: 100,
-      render: (value: number | undefined) => renderSourceTypeTag(value),
-    },
-    {
-      title: t("资产记录ID"),
-      dataIndex: "asset_record_id",
-      key: "asset_record_id",
-      width: 120,
-      render: (value: number | undefined) => value ?? "-",
-    },
-    {
-      title: t("来源更新时间"),
-      dataIndex: "source_updated_at",
-      key: "source_updated_at",
-      width: 230,
-      render: (value: string | undefined) => value || "-",
-    },
-    {
-      title: t("基线记录ID"),
-      dataIndex: "base_record_id",
-      key: "base_record_id",
-      width: 120,
-      render: (value: number | undefined) => value ?? "-",
-    },
-    {
-      title: t("操作"),
-      key: "action",
-      hidden: !canManage,
-      fixed: "right",
-      width: 160,
-      render: (_: unknown, record) => (
-        <Space size="middle">
-          <a onClick={() => openEdit(record)}>{t("修改")}</a>
-          <Popconfirm
-            title={t("确认删除该资产接管历史？")}
-            onConfirm={() => void handleDelete(record)}
-            okText={t("提交审核")}
-            cancelText={t("取消")}
-          >
-            <a>{t("删除")}</a>
-          </Popconfirm>
-        </Space>
-      ),
-    },
-  ];
-
   return (
-    <div className="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2 text-base font-semibold text-slate-900">
-            <HistoryOutlined className="text-sky-600" />
-            <span>{t("资产接管算力历史")}</span>
-          </div>
-          <div className="mt-1 text-xs text-slate-500">
-            {t("展示资产系统同步和手动调整生成的算力变更历史，按开始日期升序显示。")}
-          </div>
-        </div>
-        <Space wrap style={{ display: canManage ? undefined : "none" }}>
-          <Popconfirm
-            title={t("确认按当前资产数据重建该主矿池历史？")}
-            onConfirm={() => void handleRebuild()}
-            okText={t("重建")}
-            cancelText={t("取消")}
-          >
-            <Button icon={<RedoOutlined />} loading={rebuildMutation.isPending}>
-              {t("重建历史")}
-            </Button>
-          </Popconfirm>
-          <Button type="primary" hidden={!canManage} onClick={openCreate}>
-            {t("+ 新增历史")}
-          </Button>
-        </Space>
-      </div>
-
-      {isError ? (
-        <Alert
-          className="mb-4"
-          type="error"
-          showIcon
-          message={(error as Error)?.message || t("资产接管历史加载失败")}
-        />
-      ) : null}
-
-      {canManage && pending.isError && (
-        <Alert
-          className="mb-2"
-          type="warning"
-          showIcon
-          message={t("待审核申请加载失败")}
-          action={
-            <Button size="small" onClick={() => void pending.refetch()}>
-              {t("重试")}
-            </Button>
-          }
-        />
-      )}
-      <Table
-        rowKey="id"
+    <>
+      <HashrateTable
+        asset
+        records={records}
         loading={isLoading}
-        columns={withPendingColumns(columns, organization)}
-        dataSource={withPendingRows(records, canManage ? (pending.data ?? []) : [])}
-        pagination={{ current: page, onChange: setPage, defaultPageSize: 20, showSizeChanger: true }}
-        scroll={{ x: 1800 }}
+        organization={organization}
+        canManage={canManage}
+        pending={pending}
+        page={page}
+        onPageChange={setPage}
+        onEdit={openEdit}
+        onDelete={handleDelete}
+        error={
+          isError && (
+            <Alert
+              type="error"
+              showIcon
+              message={(error as Error)?.message || t("资产接管历史加载失败")}
+              action={
+                <Button size="small" onClick={() => void refetch()}>
+                  {t("重试")}
+                </Button>
+              }
+            />
+          )
+        }
+        actions={
+          <Space wrap>
+            <Popconfirm
+              title={t("确认按当前资产数据重建该主矿池历史？")}
+              onConfirm={() => void handleRebuild()}
+              okText={t("重建")}
+              cancelText={t("取消")}
+            >
+              <Button size="middle" icon={<RotateCw size={15} />} loading={rebuildMutation.isPending}>
+                {t("重建历史")}
+              </Button>
+            </Popconfirm>
+            <Button type="primary" size="middle" icon={<Plus size={16} />} onClick={openCreate}>
+              {t("新增历史")}
+            </Button>
+          </Space>
+        }
       />
 
       <Modal
@@ -554,7 +353,7 @@ const AssetPoolRecordHistory: React.FC = () => {
           </div>
         </Form>
       </Modal>
-    </div>
+    </>
   );
 };
 

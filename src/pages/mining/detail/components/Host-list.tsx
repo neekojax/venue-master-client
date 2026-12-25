@@ -1,21 +1,10 @@
 import React, { useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import {
-  Button,
-  Col,
-  DatePicker,
-  Form,
-  Input,
-  message,
-  Modal,
-  Popconfirm,
-  Row,
-  Switch,
-  Table,
-  Tag,
-} from "antd";
+import { Alert, Button, Col, DatePicker, Form, Input, message, Modal, Row, Switch, Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
+import { Plus, Server } from "lucide-react";
+import { RecordActions, RecordPanel, RecordTime } from "./RecordPanel";
 import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 
 import { t } from "@/locales";
@@ -46,7 +35,7 @@ const HostList: React.FC = () => {
   const venueId = params.venueId!;
   const poolId = params.poolId!;
 
-  const { data, isLoading } = useHostRecordList(poolId);
+  const { data, isLoading, isError, refetch } = useHostRecordList(poolId);
   const createMutation = useHostRecordCreate();
   const updateMutation = useHostRecordUpdate();
   const deleteMutation = useHostRecordDelete();
@@ -118,8 +107,7 @@ const HostList: React.FC = () => {
       setIsModalOpen(false);
       form.resetFields();
     } catch (e) {
-      // 已在 hook 中处理 onError
-      console.log(e);
+      message.error((e as Error)?.message || t("保存失败"));
     }
   };
 
@@ -128,126 +116,101 @@ const HostList: React.FC = () => {
       await deleteMutation.mutateAsync(record.id);
       message.success(t("已删除"));
     } catch (e) {
-      // 已在 hook 中处理 onError
-      console.log(e);
+      message.error((e as Error)?.message || t("删除失败"));
     }
   };
 
   const columns: ColumnsType<HostRecord> = [
-    { title: t("开始时间"), dataIndex: "start_time", key: "start_time" },
-    { title: t("结束时间"), dataIndex: "end_time", key: "end_time" },
-    { title: t("托管价格"), dataIndex: "hosting_price", key: "hosting_price" },
-    { title: t("托管到期日"), dataIndex: "hosting_expiry_date", key: "hosting_expiry_date" },
-    { title: t("运维价格"), dataIndex: "maintenance_price", key: "maintenance_price" },
-    { title: t("功耗"), dataIndex: "power_consumption", key: "power_consumption" },
+    {
+      title: t("开始时间"),
+      dataIndex: "start_time",
+      key: "start_time",
+      render: (value) => <RecordTime value={value} />,
+    },
+    {
+      title: t("结束时间"),
+      dataIndex: "end_time",
+      key: "end_time",
+      render: (value) => <RecordTime value={value} end />,
+    },
+    { title: t("托管价格"), dataIndex: "hosting_price", key: "hosting_price", align: "right" },
+    {
+      title: t("托管到期日"),
+      dataIndex: "hosting_expiry_date",
+      key: "hosting_expiry_date",
+      render: (value) => <RecordTime value={value} end />,
+    },
+    { title: t("运维价格"), dataIndex: "maintenance_price", key: "maintenance_price", align: "right" },
+    { title: t("功耗"), dataIndex: "power_consumption", key: "power_consumption", align: "right" },
     {
       title: t("是否寄售期"),
       dataIndex: "is_in_consignment",
       key: "is_in_consignment",
+      align: "center",
       render: (value: boolean) =>
-        value ? <Tag color="green">{t("是")}</Tag> : <Tag color="red">{t("否")}</Tag>,
+        value ? (
+          <Tag bordered={false} color="green">
+            {t("是")}
+          </Tag>
+        ) : (
+          <span className="record-muted">{t("否")}</span>
+        ),
     },
     {
       title: t("操作"),
       key: "action",
       hidden: !canManage,
-      width: 160,
+      width: 118,
+      align: "center",
+      fixed: "right",
       render: (_, record) => (
-        <div className="flex gap-3">
-          <a onClick={() => openEdit(record)}>{t("修改")}</a>
-          <Popconfirm
-            title={t("确认删除该记录？")}
-            onConfirm={() => handleDelete(record)}
-            okText={t("删除")}
-            cancelText={t("取消")}
-          >
-            <a>{t("删除")}</a>
-          </Popconfirm>
-        </div>
+        <RecordActions
+          onEdit={() => openEdit(record)}
+          onDelete={() => handleDelete(record)}
+          confirmTitle={t("确认删除该记录？")}
+          confirmText={t("删除")}
+        />
       ),
     },
   ];
 
   return (
-    <div>
-      <div className="mb-4 flex items-center justify-between">
-        {/* <div className="text-lg font-semibold">托管信息</div> */}
-        <div></div>
-        <Button type="primary" size="small" hidden={!canManage} onClick={openCreate}>
-          {t("+ 新增记录")}
-        </Button>
-      </div>
-
-      <Table
-        rowKey="id"
-        loading={isLoading}
-        columns={columns}
-        dataSource={records}
-        pagination={{ pageSize: 20 }}
-      />
-
-      {/* <Modal
-                title={editingRecord ? "编辑记录" : "新增记录"}
-                open={isModalOpen}
-                onOk={handleSubmit}
-                onCancel={() => setIsModalOpen(false)}
-                confirmLoading={createMutation.isPending || updateMutation.isPending}
-                destroyOnClose
-            >
-                <Form form={form} layout="vertical" preserve={false}>
-                    <Form.Item
-                        label="开始时间"
-                        name="start_time"
-                        rules={[{ required: true, message: "请选择开始时间" }]}
-                    >
-                        <DatePicker showTime style={{ width: "100%" }} />
-                    </Form.Item>
-                    <Form.Item label="结束时间" name="end_time" rules={[{ required: true, message: "请选择结束时间" }]}>
-                        <DatePicker showTime style={{ width: "100%" }} />
-                    </Form.Item>
-
-                    <Form.Item
-                        label="托管单价"
-                        name="hosting_price"
-                        rules={[{ required: true, message: "请输入托管单价" }]}
-                    >
-                        <Input type="number" placeholder="请输入托管单价" />
-                    </Form.Item>
-                    <Form.Item
-                        label="运维单价"
-                        name="maintenance_price"
-                        rules={[{ required: true, message: "请输入运维单价" }]}
-                    >
-                        <Input type="number" placeholder="请输入运维单价" />
-                    </Form.Item>
-
-                    <Form.Item
-                        label="功耗"
-                        name="power_consumption"
-                        rules={[{ required: true, message: "请输入功耗" }]}
-                    >
-                        <Input type="number" placeholder="请输入功耗" />
-                    </Form.Item>
-
-                    <Form.Item
-                        label="是否在寄售期"
-                        name="is_in_consignment"
-                        valuePropName="checked"   // 必须要写，不然 Form 拿不到 boolean
-                        rules={[{ required: true, message: "请选择是否在寄售期" }]}
-                    >
-                        <Switch checkedChildren="是" unCheckedChildren="否" />
-                    </Form.Item>是否在寄售期
-
-                    <Form.Item
-                        label="托管到期日"
-                        name="hosting_expiry_date"
-                        rules={[{ required: true, message: "请输入托管到期日" }]}
-                    >
-                        <DatePicker showTime style={{ width: "100%" }} />
-                    </Form.Item>
-                </Form>
-            </Modal> */}
-
+    <>
+      <RecordPanel
+        title={t("托管记录")}
+        count={isLoading || isError ? undefined : records.length}
+        icon={Server}
+        actions={
+          canManage && (
+            <Button type="primary" size="middle" icon={<Plus size={16} />} onClick={openCreate}>
+              {t("新增记录")}
+            </Button>
+          )
+        }
+      >
+        {isError && (
+          <Alert
+            type="error"
+            showIcon
+            message={t("加载数据失败，请稍后重试")}
+            action={
+              <Button size="small" onClick={() => void refetch()}>
+                {t("重试")}
+              </Button>
+            }
+          />
+        )}
+        <Table
+          rowKey="id"
+          tableLayout="auto"
+          size="small"
+          loading={isLoading}
+          columns={columns}
+          dataSource={records}
+          pagination={{ pageSize: 20, hideOnSinglePage: true, showSizeChanger: false }}
+          scroll={{ x: canManage ? 960 : 840 }}
+        />
+      </RecordPanel>
       <Modal
         title={editingRecord ? t("编辑记录") : t("新增记录")}
         open={isModalOpen}
@@ -334,7 +297,7 @@ const HostList: React.FC = () => {
           </Row>
         </Form>
       </Modal>
-    </div>
+    </>
   );
 };
 

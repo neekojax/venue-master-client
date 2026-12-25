@@ -1,75 +1,21 @@
 import React, { useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import { SafetyCertificateOutlined } from "@ant-design/icons";
-import {
-  Alert,
-  Button,
-  DatePicker,
-  Form,
-  InputNumber,
-  message,
-  Modal,
-  Popconfirm,
-  Radio,
-  Table,
-  Tag,
-} from "antd";
-import type { ColumnType } from "antd/es/table";
+import { Alert, Button, DatePicker, Form, InputNumber, message, Modal, Radio } from "antd";
 import dayjs from "dayjs";
-import { type TimelineRow, withPendingColumns, withPendingRows } from "./pending-timeline";
+import { Plus } from "lucide-react";
+import HashrateTable from "./HashrateTable";
 import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 
 import { t } from "@/locales";
-import AssetPoolRecordHistory from "@/pages/mining/detail/components/Asset-Pool-Record-History.tsx";
 import {
-  useAssetSiteInfoList,
   usePoolRecordCreate,
   usePoolRecordDelete,
   usePoolRecordList,
   usePoolRecordUpdate,
 } from "@/pages/mining/hook.ts";
-import type { AssetSiteInfo, PoolRecordCreate, PoolRecordUpdate } from "@/pages/mining/type.tsx";
+import type { PoolRecordCreate, PoolRecordUpdate } from "@/pages/mining/type.tsx";
 import { useSubmissionReceipt } from "@/pages/reviews/my-submissions";
 import { usePendingSubmissions } from "@/pages/reviews/use-pending-submissions";
-
-type PoolRecord = {
-  id: number;
-  venue_id: number;
-  pool_id: number;
-  start_time: string;
-  end_time: string;
-  theoretical_hashrate: number;
-  hosted_machine: number;
-  is_cloud_power?: number;
-  leased_power?: number;
-  is_overclocked?: number;
-  overclock_hashrate_per_machine?: number;
-};
-
-function getOverlappingRecordIds<T extends Pick<PoolRecord, "id" | "start_time" | "end_time">>(records: T[]) {
-  const ranges = records.flatMap((record) => {
-    const start = dayjs(record.start_time);
-    if (!start.isValid()) return [];
-    const parsedEnd = record.end_time ? dayjs(record.end_time) : null;
-    const end = parsedEnd?.isValid() ? parsedEnd.valueOf() : Number.POSITIVE_INFINITY;
-    const startValue = start.valueOf();
-    return end <= startValue ? [] : [{ id: record.id, start: startValue, end }];
-  });
-  const overlappingIds = new Set<number>();
-
-  for (let currentIndex = 0; currentIndex < ranges.length; currentIndex += 1) {
-    for (let compareIndex = currentIndex + 1; compareIndex < ranges.length; compareIndex += 1) {
-      const current = ranges[currentIndex];
-      const compared = ranges[compareIndex];
-      if (Math.max(current.start, compared.start) < Math.min(current.end, compared.end)) {
-        overlappingIds.add(current.id);
-        overlappingIds.add(compared.id);
-      }
-    }
-  }
-
-  return overlappingIds;
-}
 
 const CLOUD_POWER_OPTIONS = [
   { label: t("正常"), value: 0 },
@@ -84,28 +30,6 @@ const OVERCLOCK_OPTIONS = [
   { label: t("是"), value: 1 },
 ];
 
-function renderCloudPowerTag(value: number | undefined) {
-  const normalizedValue = Number(value ?? 0);
-  const matchedOption = CLOUD_POWER_OPTIONS.find((item) => item.value === normalizedValue);
-
-  const colorMap: Record<number, string> = {
-    0: "default",
-    1: "blue",
-    2: "purple",
-    3: "cyan",
-    4: "volcano",
-  };
-
-  return <Tag color={colorMap[normalizedValue] ?? "default"}>{matchedOption?.label ?? t("正常")}</Tag>;
-}
-
-function renderOverclockTag(value: number | undefined) {
-  const normalizedValue = Number(value ?? 0);
-  return (
-    <Tag color={normalizedValue === 1 ? "gold" : "default"}>{normalizedValue === 1 ? t("是") : t("否")}</Tag>
-  );
-}
-
 const OperationLog: React.FC = () => {
   const { allows, organization } = useOrganizationPermissions();
   const canManage = allows("pool-change:manage");
@@ -115,28 +39,22 @@ const OperationLog: React.FC = () => {
   const poolId = params.poolId!;
 
   const pending = usePendingSubmissions({ module: "pool-change", organization, poolId, enabled: canManage });
-  const { data, isLoading } = usePoolRecordList(poolId);
-  const { data: assetSiteData } = useAssetSiteInfoList();
-  const assetSite = (assetSiteData?.data?.list as AssetSiteInfo[] | undefined)?.find(
-    (site) => Number(site.venue_id) === Number(venueId) && Number(site.pool_id) === Number(poolId),
-  );
-  const isAssetManaged = Number(assetSite?.asset_switch_enabled) === 1;
+  const { data, isLoading, isError, refetch } = usePoolRecordList(poolId);
   const createMutation = usePoolRecordCreate();
   const updateMutation = usePoolRecordUpdate();
   const deleteMutation = usePoolRecordDelete();
 
   const [page, setPage] = useState(1);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingRecord, setEditingRecord] = useState<PoolRecord | null>(null);
+  const [editingRecord, setEditingRecord] = useState<PoolRecordUpdate | null>(null);
   const [form] = Form.useForm<PoolRecordCreate | PoolRecordUpdate>();
   const isCloudPower = Form.useWatch("is_cloud_power", form);
   const isOverclocked = Form.useWatch("is_overclocked", form);
 
-  const records: PoolRecord[] = useMemo(() => {
-    const list = (data?.data ?? []) as PoolRecord[];
+  const records: PoolRecordUpdate[] = useMemo(() => {
+    const list = Array.isArray(data?.data) ? (data.data as PoolRecordUpdate[]) : [];
     return [...list].sort((a, b) => dayjs(a.start_time).valueOf() - dayjs(b.start_time).valueOf());
   }, [data]);
-  const overlappingRecordIds = useMemo(() => getOverlappingRecordIds(records), [records]);
 
   const openCreate = () => {
     setEditingRecord(null);
@@ -152,7 +70,7 @@ const OperationLog: React.FC = () => {
     } as any);
   };
 
-  const openEdit = (record: PoolRecord) => {
+  const openEdit = (record: PoolRecordUpdate) => {
     setEditingRecord(record);
     setIsModalOpen(true);
     form.setFieldsValue({
@@ -211,7 +129,7 @@ const OperationLog: React.FC = () => {
     }
   };
 
-  const handleDelete = async (record: PoolRecord) => {
+  const handleDelete = async (record: PoolRecordUpdate) => {
     try {
       const result = await deleteMutation.mutateAsync(record.id);
       showReceipt(result.data.review_id);
@@ -220,118 +138,38 @@ const OperationLog: React.FC = () => {
     }
   };
 
-  const columns: ColumnType<TimelineRow>[] = [
-    {
-      title: t("开始时间"),
-      dataIndex: "start_time",
-      key: "start_time",
-      render: (value: string, record) => (
-        <span className="inline-flex items-center gap-2">
-          {value}
-          {overlappingRecordIds.has(record.id) ? <Tag color="error">{t("时间重叠")}</Tag> : null}
-        </span>
-      ),
-    },
-    { title: t("结束时间"), dataIndex: "end_time", key: "end_time" },
-    { title: t("理论算力"), dataIndex: "theoretical_hashrate", key: "theoretical_hashrate" },
-    { title: t("托管机器"), dataIndex: "hosted_machine", key: "hosted_machine", align: "right" },
-    {
-      title: t("算力区间类型"),
-      dataIndex: "is_cloud_power",
-      key: "is_cloud_power",
-      render: (value: number | undefined) => renderCloudPowerTag(value),
-    },
-    {
-      title: t("租赁算力(P)"),
-      dataIndex: "leased_power",
-      key: "leased_power",
-      align: "right",
-      render: (value: number | undefined) => value ?? 0,
-    },
-    {
-      title: t("是否变频"),
-      dataIndex: "is_overclocked",
-      key: "is_overclocked",
-      render: (value: number | undefined) => renderOverclockTag(value),
-    },
-    {
-      title: t("变频后单机算力(T)"),
-      dataIndex: "overclock_hashrate_per_machine",
-      key: "overclock_hashrate_per_machine",
-      align: "right",
-      render: (value: number | undefined) => value ?? 0,
-    },
-    {
-      title: t("操作"),
-      key: "action",
-      hidden: !canManage,
-      width: 160,
-      render: (_, record) => (
-        <div className="flex gap-3">
-          <a onClick={() => openEdit(record)}>{t("修改")}</a>
-          <Popconfirm
-            title={t("确认删除该记录？")}
-            onConfirm={() => handleDelete(record)}
-            okText={t("提交审核")}
-            cancelText={t("取消")}
-          >
-            <a>{t("删除")}</a>
-          </Popconfirm>
-        </div>
-      ),
-    },
-  ];
-
   return (
-    <div>
-      {isAssetManaged && (
-        <Alert
-          className="mb-4"
-          type="info"
-          showIcon
-          icon={<SafetyCertificateOutlined />}
-          message={<span className="font-semibold text-blue-700">{t("资产接管已开启")}</span>}
-          description={
-            assetSite?.asset_switch_at ? `${t("生效时间")}：${assetSite.asset_switch_at}` : undefined
-          }
-          style={{ border: "1px solid #91caff", background: "#e6f4ff", borderRadius: 8 }}
-        />
-      )}
-      <div className="mb-4 flex items-center justify-between">
-        {/* <div className="text-lg font-semibold">
-                    操作记录（venueId: {venueId}, poolId: {poolId}）
-                </div> */}
-        <div></div>
-        <Button type="primary" size="small" hidden={!canManage} onClick={openCreate}>
-          {t("+ 新增记录")}
-        </Button>
-      </div>
-
-      {canManage && pending.isError && (
-        <Alert
-          className="mb-2"
-          type="warning"
-          showIcon
-          message={t("待审核申请加载失败")}
-          action={
-            <Button size="small" onClick={() => void pending.refetch()}>
-              {t("重试")}
-            </Button>
-          }
-        />
-      )}
-      <Table
-        rowKey="id"
+    <>
+      <HashrateTable
+        records={records}
         loading={isLoading}
-        columns={withPendingColumns(columns, organization)}
-        dataSource={withPendingRows(
-          records,
-          canManage ? (pending.data ?? []).filter((r) => !r.operation.includes(".transfer-")) : [],
-        )}
-        pagination={{ current: page, onChange: setPage, defaultPageSize: 20 }}
+        organization={organization}
+        canManage={canManage}
+        pending={pending}
+        page={page}
+        onPageChange={setPage}
+        onEdit={openEdit}
+        onDelete={handleDelete}
+        error={
+          isError && (
+            <Alert
+              type="error"
+              showIcon
+              message={t("加载数据失败，请稍后重试")}
+              action={
+                <Button size="small" onClick={() => void refetch()}>
+                  {t("重试")}
+                </Button>
+              }
+            />
+          )
+        }
+        actions={
+          <Button type="primary" size="middle" icon={<Plus size={16} />} onClick={openCreate}>
+            {t("新增记录")}
+          </Button>
+        }
       />
-
-      <AssetPoolRecordHistory />
 
       <Modal
         title={editingRecord ? t("编辑记录") : t("新增记录")}
@@ -434,7 +272,7 @@ const OperationLog: React.FC = () => {
           </Form.Item>
         </Form>
       </Modal>
-    </div>
+    </>
   );
 };
 

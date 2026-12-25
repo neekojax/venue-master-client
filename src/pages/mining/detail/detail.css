@@ -1,0 +1,375 @@
+.account-detail {
+  --detail-border: #e1e7f0;
+  --detail-text: #13243b;
+  --detail-muted: #63758c;
+  --detail-blue: #1769dc;
+  container: account-detail / inline-size;
+  color: var(--detail-text);
+  font-variant-numeric: tabular-nums;
+}
+.account-detail .account-summary,
+.account-detail .record-panel,
+.account-detail .account-tabs > .ant-tabs-nav,
+.account-detail .account-tabs .ant-card {
+  border: 1px solid var(--detail-border);
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgb(17 37 71 / 4%);
+}
+.account-detail .account-summary {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 20px 22px;
+  border-radius: 12px 12px 0 0;
+  border-bottom: 0;
+  box-shadow: none;
+}
+.account-detail .account-identity {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.account-detail .account-avatar {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  background: #eaf3ff;
+  color: var(--detail-blue);
+  border-radius: 12px;
+}
+.account-detail .account-identity h1 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.35;
+  font-weight: 650;
+  color: var(--detail-text);
+  overflow-wrap: anywhere;
+}
+.account-detail .account-caption {
+  margin-top: 5px;
+  color: var(--detail-muted);
+  font-size: 12px;
+  line-height: 17px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.account-detail .account-caption svg {
+  flex-shrink: 0;
+}
+.account-detail .account-metrics {
+  display: flex;
+  align-items: center;
+  gap: clamp(24px, 4cqw, 64px);
+}
+.account-detail .account-metrics > div {
+  min-width: 108px;
+  font-size: 12px;
+  color: var(--detail-muted);
+}
+.account-detail .account-metrics span {
+  display: block;
+  line-height: 18px;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+.account-detail .account-metrics strong {
+  font-size: 21px;
+  line-height: 26px;
+  font-weight: 630;
+  color: var(--detail-text);
+  letter-spacing: -0.02em;
+}
+.account-detail .account-takeover {
+  border-left: 1px solid var(--detail-border);
+  padding-left: clamp(20px, 3cqw, 44px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.account-detail .account-takeover span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  line-height: 22px;
+  font-weight: 550;
+  color: #087655;
+}
+.account-detail .account-takeover small {
+  font-size: 12px;
+  color: var(--detail-muted);
+}
+.account-detail .account-takeover time {
+  display: inline-block;
+}
+.account-detail .account-tabs > .ant-tabs-nav {
+  border-radius: 0 0 12px 12px;
+  padding: 0 22px;
+  margin: 0 0 16px;
+  border-top-color: #edf1f6;
+}
+.account-detail .account-tabs > .ant-tabs-nav::before {
+  border: 0;
+}
+.account-detail .account-tabs .ant-tabs-tab {
+  padding: 13px 1px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--detail-muted);
+}
+.account-detail .account-tabs .ant-tabs-tab-btn,
+.account-detail .account-tabs .ant-tabs-tab-icon {
+  display: inline-flex;
+  align-items: center;
+}
+.account-detail .account-tabs .ant-tabs-tab-icon:not(:last-child) {
+  margin-inline-end: 7px;
+}
+.account-detail .account-tabs .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: var(--detail-blue);
+  font-weight: 600;
+  text-shadow: none;
+}
+.account-detail .account-tabs .ant-tabs-ink-bar {
+  background: var(--detail-blue);
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+}
+.account-detail .account-loading {
+  display: grid;
+  min-height: 158px;
+  place-items: center;
+}
+.account-detail .record-panel {
+  padding: 0 18px 18px;
+}
+.account-detail .account-tabs .ant-card {
+  margin-bottom: 16px;
+}
+.account-detail .account-tabs .ant-card-head {
+  min-height: 64px;
+  padding: 0 18px;
+  border: none;
+  font-size: 15px;
+  color: var(--detail-text);
+}
+.account-detail .account-tabs .ant-card-body {
+  padding: 0 18px 18px;
+}
+.account-detail .record-panel + .record-panel {
+  margin-top: 16px;
+}
+.account-detail .record-header,
+.account-detail .record-heading,
+.account-detail .record-header h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.account-detail .record-header {
+  min-height: 64px;
+  padding: 16px 0;
+  justify-content: space-between;
+}
+.account-detail .record-header h2 {
+  font-size: 15px;
+  font-weight: 620;
+  line-height: 24px;
+  color: var(--detail-text);
+  margin: 0;
+  gap: 8px;
+}
+.account-detail .record-header h2 svg {
+  color: var(--detail-blue);
+}
+.account-detail .record-count {
+  padding: 1px 8px;
+  font-size: 12px;
+  line-height: 19px;
+  border-radius: 6px;
+  color: #526680;
+  background: #f0f4f9;
+}
+.account-detail .record-description {
+  font-size: 12px;
+  color: var(--detail-muted);
+}
+.account-detail .record-panel .ant-alert {
+  margin-bottom: 12px;
+}
+.account-detail .ant-table-container {
+  border: 1px solid #e7edf4;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.account-detail .ant-table-content {
+  scrollbar-width: thin;
+  scrollbar-color: #cad5e3 transparent;
+}
+.account-detail .ant-table-wrapper .ant-table-thead > tr > th,
+.account-detail .ant-table-wrapper .ant-table-tbody > tr > td {
+  font-size: 13px;
+  line-height: 20px;
+  padding: 12px;
+  border-bottom: 1px solid #eaf0f6;
+  color: #283b53;
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+}
+.account-detail .ant-table-wrapper .ant-table-thead > tr > th {
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 18px;
+  padding-block: 11px;
+  color: #546880;
+  background: #f5f8fc !important;
+  word-break: keep-all;
+}
+.account-detail .ant-table-thead th small {
+  font-size: 11px;
+  font-weight: 400;
+  display: inline-block;
+  color: var(--detail-muted);
+}
+.account-detail .ant-table-thead th::before {
+  display: none;
+}
+.account-detail .ant-table-wrapper .ant-table-tbody > tr:last-child > td {
+  border-bottom: none;
+}
+.account-detail .ant-table-wrapper .ant-table-tbody > tr > td.ant-table-cell-row-hover {
+  background: #f7faff;
+}
+.account-detail .ant-table-cell .ant-tag {
+  margin: 0;
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 20px;
+  padding-inline: 7px;
+}
+.account-detail .ant-tag.record-power-type {
+  color: #475569;
+  background: #f1f5f9;
+}
+.account-detail .record-start {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.account-detail .record-time {
+  display: inline-block;
+  white-space: nowrap;
+}
+.account-detail .record-time small {
+  display: block;
+  color: var(--detail-muted);
+  font-size: 12px;
+  line-height: 17px;
+  margin-top: 1px;
+}
+.account-detail .record-open-end {
+  color: #435b76;
+  white-space: nowrap;
+}
+.account-detail .record-hash {
+  font-weight: 600;
+  color: var(--detail-text);
+}
+.account-detail .record-muted {
+  color: var(--detail-muted);
+}
+.account-detail .record-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.account-detail .record-actions .ant-btn {
+  font-size: 13px;
+  padding-inline: 0;
+}
+.account-detail .record-panel .ant-pagination {
+  margin: 14px 0 0;
+}
+@container account-detail (max-width:1300px) {
+  .account-detail .ant-table-wrapper .ant-table-thead > tr > th,
+  .account-detail .ant-table-wrapper .ant-table-tbody > tr > td {
+    padding-inline: 8px;
+  }
+}
+@container account-detail (max-width:1050px) {
+  .account-detail .account-summary {
+    flex-wrap: wrap;
+    gap: 14px 22px;
+  }
+  .account-detail .account-identity {
+    flex: 1 1 240px;
+  }
+  .account-detail .account-takeover {
+    flex-basis: 100%;
+    padding: 10px 0 0;
+    border: 0;
+    border-top: 1px solid #edf1f6;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+  }
+  .account-detail .record-panel {
+    padding: 0 14px 14px;
+  }
+}
+@container account-detail (max-width:600px) {
+  .account-detail .account-summary {
+    padding: 15px;
+  }
+  .account-detail .account-metrics {
+    width: 100%;
+    gap: 14px;
+  }
+  .account-detail .account-metrics > div {
+    flex: 1;
+    min-width: 0;
+  }
+  .account-detail .account-identity h1 {
+    font-size: 16px;
+  }
+  .account-detail .account-metrics strong {
+    font-size: 18px;
+  }
+  .account-detail .account-tabs > .ant-tabs-nav {
+    margin-bottom: 12px;
+    padding: 0 14px;
+  }
+  .account-detail .record-panel {
+    padding: 0 12px 12px;
+  }
+  .account-detail .record-header {
+    padding: 12px 0;
+    min-height: 52px;
+  }
+  .account-detail .record-heading {
+    gap: 6px 8px;
+  }
+  .account-detail .record-panel + .record-panel {
+    margin-top: 12px;
+  }
+  .account-detail .record-description {
+    flex-basis: 100%;
+  }
+  .account-detail .ant-table-cell-fix-right {
+    position: static !important;
+  }
+  .account-detail .ant-table-cell-fix-right-first::after {
+    display: none;
+  }
+}
