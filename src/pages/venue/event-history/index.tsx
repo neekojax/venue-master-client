@@ -1,8 +1,9 @@
+import { useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Button, Empty, Spin } from "antd";
+import { Alert, Button, Empty, Input, Spin } from "antd";
 import dayjs from "dayjs";
-import { ArrowLeft, Clock3, History, MapPin, UserRound } from "lucide-react";
+import { ArrowLeft, Clock3, History, MapPin, Search } from "lucide-react";
 import { ROUTE_PATHS } from "@/constants/common";
 import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 
@@ -27,94 +28,131 @@ const fieldLabels = () => ({
   is_sleep: t("是否休眠"),
 });
 
-function displayValue(name: string, value: string | null) {
-  if (value === null || value === "") return <span className="text-gray-400">{t("未填写")}</span>;
+function valueText(name: string, value: string | null) {
+  if (value === null || value === "") return null;
   if (name === "is_sleep") return value === "1" || value === "true" ? t("是") : t("否");
   return value;
 }
 
-function Changes({ item }: { item: EventHistoryItem }) {
+function HistoryRecords({ items, search }: { items: EventHistoryItem[]; search: string }) {
+  if (!items.length) return <Empty className="py-10" description={t("暂无修改履历")} />;
+
   const labels = fieldLabels();
+  const keyword = search.trim().toLowerCase();
+  const matches = (text: string) => text.toLowerCase().includes(keyword);
+  const unset = <span className="text-slate-400">{t("未填写")}</span>;
+  const groups = items.map((item, index) => {
+    const time = dayjs(item.created_at).format("YYYY-MM-DD HH:mm:ss");
+    const actor = item.actor || t("未知");
+    const created = item.action === "create";
+    const action = created ? t("新增事件") : t("修改");
+    const matchGroup = !keyword || [time, actor, action].some(matches);
+    const fields = item.fields
+      .map(({ name, old, new: next }) => ({
+        name,
+        label: labels[name as keyof typeof labels] ?? name,
+        before: item.snapshot ? null : valueText(name, old),
+        after: valueText(name, next),
+      }))
+      .filter(
+        ({ label, before, after }) =>
+          matchGroup ||
+          matches(label) ||
+          (!item.snapshot && matches(before ?? t("未填写"))) ||
+          matches(after ?? t("未填写")),
+      );
+    if (!fields.length) return null;
+
+    const timestamp = (
+      <time className="tabular-nums text-slate-500" dateTime={item.created_at}>
+        {time}
+      </time>
+    );
+    const badge = (
+      <span
+        className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${created ? "bg-emerald-50 text-emerald-700" : "bg-blue-50 text-blue-700"}`}
+      >
+        {action}
+      </span>
+    );
+    return (
+      <tbody key={index} className="border-t border-slate-200 hover:[&_td[rowspan]]:bg-blue-50/50">
+        <tr className="bg-slate-50 lg:hidden">
+          <th scope="rowgroup" colSpan={3} className="px-3 py-2 font-normal">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              {timestamp}
+              <span className="font-medium">{actor}</span>
+              {badge}
+            </div>
+          </th>
+        </tr>
+        {fields.map(({ name, label, before, after }, row) => (
+          <tr key={name} className="border-t border-slate-100 align-top hover:bg-blue-50/50">
+            {row === 0 && (
+              <>
+                <td rowSpan={fields.length} className="hidden pl-6 pr-2 lg:table-cell">
+                  <div className="sticky top-[3.125rem]">{timestamp}</div>
+                </td>
+                <td rowSpan={fields.length} className="hidden px-3 lg:table-cell">
+                  <div className="sticky top-[3.125rem]">{actor}</div>
+                </td>
+                <td rowSpan={fields.length} className="hidden px-3 lg:table-cell">
+                  <div className="sticky top-[3.125rem]">{badge}</div>
+                </td>
+              </>
+            )}
+            <th scope="row" className="px-3 font-medium text-slate-700">
+              {label}
+            </th>
+            {item.snapshot ? (
+              <td colSpan={2} className="whitespace-pre-wrap px-3 text-slate-700">
+                <span className="mr-3 text-xs text-slate-500">{t("当时记录")}</span>
+                {after ?? unset}
+              </td>
+            ) : (
+              <>
+                <td className="whitespace-pre-wrap px-3 text-slate-500">{before ?? unset}</td>
+                <td className="whitespace-pre-wrap px-3 font-medium text-slate-900">{after ?? unset}</td>
+              </>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    );
+  });
+
+  if (!groups.some(Boolean)) return <Empty className="py-10" description={t("暂无匹配数据")} />;
   return (
-    <div className="overflow-hidden rounded-lg border border-slate-200">
-      <table className="w-full table-fixed text-left text-sm [overflow-wrap:anywhere]">
-        <thead className="bg-slate-50 text-xs text-slate-600">
+    <div className="overflow-auto rounded-b-xl lg:max-h-[max(16rem,calc(100dvh-var(--app-header-height)-9rem))]">
+      <table
+        className="w-full table-fixed text-left text-[13px] leading-5 [overflow-wrap:anywhere] [&_td]:py-2.5 [&_th]:py-2.5"
+        aria-label={t("修改履历")}
+      >
+        <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 shadow-[0_1px_0_#e2e8f0] [&_th]:font-medium">
           <tr>
-            <th scope="col" className="w-[5.5rem] px-3 py-2 font-medium sm:w-1/5">
+            <th scope="col" className="hidden w-[11.5rem] pl-6 pr-2 lg:table-cell">
+              {t("操作时间")}
+            </th>
+            <th scope="col" className="hidden w-[13%] px-3 lg:table-cell">
+              {t("操作者")}
+            </th>
+            <th scope="col" className="hidden w-28 px-3 lg:table-cell">
+              {t("操作类型")}
+            </th>
+            <th scope="col" className="w-[26%] px-3 lg:w-[16%]">
               {t("字段")}
             </th>
-            {!item.snapshot && (
-              <th scope="col" className="px-3 py-2 font-medium">
-                {t("修改前")}
-              </th>
-            )}
-            <th scope="col" className="px-3 py-2 font-medium">
-              {item.snapshot ? t("当时记录") : t("修改后")}
+            <th scope="col" className="px-3">
+              {t("修改前")}
+            </th>
+            <th scope="col" className="px-3">
+              {t("修改后")}
             </th>
           </tr>
         </thead>
-        <tbody>
-          {item.fields.map((field) => (
-            <tr key={field.name} className="border-t border-slate-100 align-top">
-              <th scope="row" className="px-3 py-2.5 font-normal text-slate-600">
-                {labels[field.name as keyof typeof labels] ?? field.name}
-              </th>
-              {!item.snapshot && (
-                <td className="whitespace-pre-wrap px-3 py-2.5 text-slate-500">
-                  {displayValue(field.name, field.old)}
-                </td>
-              )}
-              <td className="whitespace-pre-wrap px-3 py-2.5 text-slate-900">
-                {displayValue(field.name, field.new)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
+        {groups}
       </table>
     </div>
-  );
-}
-
-function HistoryRecords({ items }: { items: EventHistoryItem[] }) {
-  if (!items.length) return <Empty className="py-10" description={t("暂无修改履历")} />;
-  return (
-    <ol className="m-0 list-none p-0">
-      {items.map((item, index) => {
-        const created = item.action === "create";
-        return (
-          <li
-            key={index}
-            className="relative grid grid-cols-1 gap-2 pb-7 last:pb-0 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-6"
-          >
-            <div className="flex flex-wrap items-center gap-2 text-sm sm:flex-col sm:items-start sm:gap-1">
-              <time className="tabular-nums text-slate-500" dateTime={item.created_at}>
-                {dayjs(item.created_at).format("YYYY-MM-DD HH:mm:ss")}
-              </time>
-              <span className="flex min-w-0 items-center gap-1.5 font-medium [overflow-wrap:anywhere]">
-                <UserRound size={14} className="shrink-0 text-slate-400" aria-hidden />
-                {item.actor || t("未知")}
-              </span>
-            </div>
-            <div className="min-w-0 sm:pl-5">
-              {index < items.length - 1 && (
-                <div className="absolute left-[11.5rem] top-3 hidden h-full border-l border-slate-200 sm:block" />
-              )}
-              <div className="relative mb-2.5 flex items-center">
-                <span
-                  className={`absolute -left-5 hidden size-2.5 -translate-x-1/2 rounded-full ring-4 ring-white sm:block ${created ? "bg-emerald-500" : "bg-blue-500"}`}
-                />
-                <span
-                  className={`rounded px-2 py-0.5 text-xs font-medium ${created ? "bg-emerald-50 text-emerald-700" : "bg-blue-50 text-blue-700"}`}
-                >
-                  {created ? t("新增事件") : t("修改")}
-                </span>
-              </div>
-              <Changes item={item} />
-            </div>
-          </li>
-        );
-      })}
-    </ol>
   );
 }
 
@@ -123,6 +161,7 @@ export default function EventHistoryPage() {
   const [params] = useSearchParams();
   const { state } = useLocation();
   const navigate = useNavigate();
+  const [search, setSearch] = useState("");
   const { organization, allows, isPending, error } = useOrganizationPermissions();
   const userId = localStorage.getItem("user_id");
   const eventId = Number(id);
@@ -149,7 +188,7 @@ export default function EventHistoryPage() {
 
   return (
     <main className="rounded-xl border border-slate-200 bg-white text-slate-800">
-      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-slate-200 px-4 py-4 sm:px-6">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-slate-200 px-4 py-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto_auto]">
         <div className="contents min-w-0 items-center gap-3 sm:flex">
           <div className="hidden size-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 sm:flex">
             <History size={21} aria-hidden />
@@ -174,36 +213,50 @@ export default function EventHistoryPage() {
             )}
           </div>
         </div>
+        {!warning && history.isSuccess && history.data.length > 0 && (
+          <div className="col-span-2 lg:col-span-1 lg:w-72">
+            <Input
+              allowClear
+              prefix={<Search size={15} className="mr-1 text-slate-400" aria-hidden />}
+              placeholder={t("搜索操作者、字段或内容")}
+              aria-label={t("搜索操作者、字段或内容")}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </div>
+        )}
         <Button
-          className="col-start-2 row-start-1"
+          className="col-start-2 row-start-1 lg:col-start-3"
           icon={<ArrowLeft size={15} aria-hidden />}
           onClick={() => (fromList ? navigate(-1) : navigate(ROUTE_PATHS.eventAnalysis, { replace: true }))}
         >
           {t("返回事件列表")}
         </Button>
       </header>
-      <div className="p-4 sm:p-6">
-        {warning ? (
-          <Alert type="warning" message={warning} showIcon />
-        ) : history.isPending ? (
-          <div className="py-12 text-center">
-            <Spin />
-          </div>
-        ) : history.isError ? (
-          <Alert
-            type="error"
-            showIcon
-            message={t("无法加载事件修改履历")}
-            action={
-              <Button size="small" onClick={() => history.refetch()}>
-                {t("重试")}
-              </Button>
-            }
-          />
-        ) : (
-          <HistoryRecords items={history.data} />
-        )}
-      </div>
+      {!warning && history.isSuccess ? (
+        <HistoryRecords items={history.data} search={search} />
+      ) : (
+        <div className="p-4 sm:p-6">
+          {warning ? (
+            <Alert type="warning" message={warning} showIcon />
+          ) : history.isPending ? (
+            <div className="py-12 text-center">
+              <Spin />
+            </div>
+          ) : (
+            <Alert
+              type="error"
+              showIcon
+              message={t("无法加载事件修改履历")}
+              action={
+                <Button size="small" onClick={() => history.refetch()}>
+                  {t("重试")}
+                </Button>
+              }
+            />
+          )}
+        </div>
+      )}
     </main>
   );
 }

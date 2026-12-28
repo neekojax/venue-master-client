@@ -1,6 +1,7 @@
 {
   "事件日期": "Event date",
   "修改履历": "Change history",
+  "搜索操作者、字段或内容": "Search operator, field or value",
   "返回事件列表": "Back to events",
   "事件编号无效": "Invalid event ID",
   "请切换到事件所属组织后再查看": "Switch to the event’s organization to view its history",
