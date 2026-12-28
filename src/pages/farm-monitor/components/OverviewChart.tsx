@@ -24,18 +24,15 @@ interface OverviewChartProps {
 }
 
 const LEGEND_ITEMS = [
-  { name: t("理论在架数"), color: "#1677ff", type: "dashed" as const },
-  { name: t("最新在线数"), color: "#52c41a", type: "solid" as const },
-  { name: t("低算力数量"), color: "#fa8c16", type: "solid" as const },
-  { name: t("零算力数量"), color: "#ff4d4f", type: "solid" as const },
-  { name: t("总算力 E"), color: "#722ed1", type: "solid" as const },
-];
-
-const HASHRATE_SERIES_NAME = t("总算力 E");
-const DEFAULT_VISIBLE_SERIES_NAMES = new Set([t("理论在架数"), t("最新在线数"), HASHRATE_SERIES_NAME]);
+  { key: "theoreticalOnline", name: t("理论在架数"), color: "#1677ff", type: "dashed", visible: true },
+  { key: "online", name: t("最新在线数"), color: "#52c41a", type: "solid", visible: true },
+  { key: "lowHashrate", name: t("低算力数量"), color: "#fa8c16", type: "solid", visible: false },
+  { key: "zeroHashrate", name: t("零算力数量"), color: "#ff4d4f", type: "solid", visible: false },
+  { key: "totalHashrate", name: t("总算力 E"), color: "#722ed1", type: "solid", visible: true },
+] as const;
 
 const DEFAULT_SERIES_VISIBLE = Object.fromEntries(
-  LEGEND_ITEMS.map((item) => [item.name, DEFAULT_VISIBLE_SERIES_NAMES.has(item.name)]),
+  LEGEND_ITEMS.map((item) => [item.key, item.visible]),
 ) as Record<string, boolean>;
 
 function formatHashrateE(value: number) {
@@ -61,8 +58,9 @@ function computeAxisBounds(values: number[], axis: typeof HASHRATE_AXIS | typeof
     return { min, max: min + divisions * interval, interval };
   }
 
-  // 在数据两端留白，并保留至少 0.2% 的显示范围，避免过度放大微小变化。
-  const span = Math.max((high - low) * 1.25, high * 0.002, divisions);
+  // 算力轴至少覆盖峰值的 6%，避免日常小幅波动看起来像骤降。台数轴保留原有精度。
+  const minSpanRatio = axis === HASHRATE_AXIS ? 0.06 : 0.002;
+  const span = Math.max((high - low) * 1.25, high * minSpanRatio, divisions);
   const step = span / divisions;
   const magnitude = 10 ** Math.floor(Math.log10(step));
   const multiple = [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 10].find((n) => n * magnitude >= step) ?? 10;
@@ -85,63 +83,27 @@ export default function OverviewChart({
 }: OverviewChartProps) {
   const [seriesVisible, setSeriesVisible] = useState(DEFAULT_SERIES_VISIBLE);
 
-  const toggleSeries = useCallback((name: string) => {
+  const toggleSeries = useCallback((key: string) => {
     setSeriesVisible((prev) => {
-      const next = { ...prev, [name]: !prev[name] };
+      const next = { ...prev, [key]: !prev[key] };
       if (!Object.values(next).some(Boolean)) return prev;
       return next;
     });
   }, []);
 
   const option = useMemo(() => {
-    const allSeries = [
-      {
-        name: t("理论在架数"),
+    const series = LEGEND_ITEMS.filter((item) => seriesVisible[item.key]).map(
+      ({ key, name, color, type }) => ({
+        name,
         type: "line" as const,
-        yAxisIndex: COUNT_AXIS,
-        data: data.map((d) => d.theoreticalOnline),
-        lineStyle: { type: "dashed" as const, color: "#1677ff", width: 2 },
+        yAxisIndex: key === "totalHashrate" ? HASHRATE_AXIS : COUNT_AXIS,
+        data: data.map((point) => point[key]),
+        lineStyle: { type, color, width: 2 },
+        itemStyle: { color },
         symbol: "none",
         smooth: true,
-      },
-      {
-        name: t("最新在线数"),
-        type: "line" as const,
-        yAxisIndex: COUNT_AXIS,
-        data: data.map((d) => d.online),
-        lineStyle: { color: "#52c41a", width: 2 },
-        symbol: "none",
-        smooth: true,
-      },
-      {
-        name: t("低算力数量"),
-        type: "line" as const,
-        yAxisIndex: COUNT_AXIS,
-        data: data.map((d) => d.lowHashrate),
-        lineStyle: { color: "#fa8c16", width: 2 },
-        symbol: "none",
-        smooth: true,
-      },
-      {
-        name: t("零算力数量"),
-        type: "line" as const,
-        yAxisIndex: COUNT_AXIS,
-        data: data.map((d) => d.zeroHashrate),
-        lineStyle: { color: "#ff4d4f", width: 2 },
-        symbol: "none",
-        smooth: true,
-      },
-      {
-        name: HASHRATE_SERIES_NAME,
-        type: "line" as const,
-        yAxisIndex: HASHRATE_AXIS,
-        data: data.map((d) => d.totalHashrate),
-        lineStyle: { color: "#722ed1", width: 2 },
-        symbol: "none",
-        smooth: true,
-      },
-    ];
-    const series = allSeries.filter((s) => seriesVisible[s.name]);
+      }),
+    );
     const valuesForAxis = (index: number) =>
       series.filter((s) => s.yAxisIndex === index).flatMap((s) => s.data);
     const hashrateValues = valuesForAxis(HASHRATE_AXIS);
@@ -156,16 +118,20 @@ export default function OverviewChart({
         formatter: (params: unknown) => {
           const items = (Array.isArray(params) ? params : [params]) as Array<{
             axisValue?: string;
-            seriesName?: string;
+            seriesIndex: number;
             value?: number;
             marker?: string;
           }>;
           if (items.length === 0) return "";
           const lines = [items[0].axisValue ?? ""];
           for (const item of items) {
+            const line = series[item.seriesIndex];
+            if (!line) continue;
             const value = Number(item.value ?? 0);
-            const text = item.seriesName === HASHRATE_SERIES_NAME ? formatHashrateE(value) : String(value);
-            lines.push(`${item.marker ?? ""}${item.seriesName ?? ""}: ${text}`);
+            const text = line.yAxisIndex === HASHRATE_AXIS ? formatHashrateE(value) : String(value);
+            lines.push(
+              `${item.marker ?? ""}<span style="color:${line.lineStyle.color}">${line.name}: ${text}</span>`,
+            );
           }
           return lines.join("<br/>");
         },
@@ -249,12 +215,12 @@ export default function OverviewChart({
       </div>
       <div className="flex flex-wrap gap-4 mb-3">
         {LEGEND_ITEMS.map((item) => {
-          const active = seriesVisible[item.name];
+          const active = seriesVisible[item.key];
           return (
             <button
-              key={item.name}
+              key={item.key}
               type="button"
-              onClick={() => toggleSeries(item.name)}
+              onClick={() => toggleSeries(item.key)}
               className={`flex items-center gap-1.5 text-xs border-0 bg-transparent p-0 cursor-pointer transition-opacity ${
                 active ? "text-gray-600 opacity-100" : "text-gray-400 opacity-45"
               }`}
