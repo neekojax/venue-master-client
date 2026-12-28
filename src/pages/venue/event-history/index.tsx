@@ -1,14 +1,15 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Button, Empty, Input, Spin } from "antd";
+import { Alert, Button, Checkbox, Empty, Input, Spin } from "antd";
 import dayjs from "dayjs";
-import { ArrowLeft, Clock3, History, MapPin, Search } from "lucide-react";
+import { ArrowLeft, Clock3, History, Info, MapPin, Search } from "lucide-react";
+import { compareEventHistory, type HistoryRecord } from "./compare";
 import { ROUTE_PATHS } from "@/constants/common";
 import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 
 import { t } from "@/locales";
-import { type EventHistoryItem, fetchEventHistory } from "@/pages/venue/api";
+import { fetchEventHistory } from "@/pages/venue/api";
 import type { EventHistorySource } from "@/pages/venue/components/EventHistory";
 
 const fieldLabels = () => ({
@@ -30,13 +31,14 @@ const fieldLabels = () => ({
 
 function valueText(name: string, value: string | null) {
   if (value === null || value === "") return null;
-  if (name === "is_sleep") return value === "1" || value === "true" ? t("是") : t("否");
+  if (name === "is_sleep") {
+    if (value === "1" || value === "true") return t("是");
+    if (value === "0" || value === "false") return t("否");
+  }
   return value;
 }
 
-function HistoryRecords({ items, search }: { items: EventHistoryItem[]; search: string }) {
-  if (!items.length) return <Empty className="py-10" description={t("暂无修改履历")} />;
-
+function HistoryRecords({ items, search }: { items: HistoryRecord[]; search: string }) {
   const labels = fieldLabels();
   const keyword = search.trim().toLowerCase();
   const matches = (text: string) => text.toLowerCase().includes(keyword);
@@ -51,15 +53,12 @@ function HistoryRecords({ items, search }: { items: EventHistoryItem[]; search: 
       .map(({ name, old, new: next }) => ({
         name,
         label: labels[name as keyof typeof labels] ?? name,
-        before: item.snapshot ? null : valueText(name, old),
+        before: old === undefined ? (created ? "—" : t("未记录")) : valueText(name, old),
         after: valueText(name, next),
       }))
       .filter(
         ({ label, before, after }) =>
-          matchGroup ||
-          matches(label) ||
-          (!item.snapshot && matches(before ?? t("未填写"))) ||
-          matches(after ?? t("未填写")),
+          matchGroup || matches(label) || matches(before ?? t("未填写")) || matches(after ?? t("未填写")),
       );
     if (!fields.length) return null;
 
@@ -68,11 +67,15 @@ function HistoryRecords({ items, search }: { items: EventHistoryItem[]; search: 
         {time}
       </time>
     );
+    const comparisonHint =
+      item.snapshot && !created ? t("旧版履历按相邻记录对比，未提交的字段沿用上次记录值") : undefined;
     const badge = (
       <span
-        className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${created ? "bg-emerald-50 text-emerald-700" : "bg-blue-50 text-blue-700"}`}
+        title={comparisonHint}
+        className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium ${created ? "bg-emerald-50 text-emerald-700" : "bg-blue-50 text-blue-700"}`}
       >
         {action}
+        {comparisonHint && <Info size={12} className="cursor-help" aria-label={comparisonHint} />}
       </span>
     );
     return (
@@ -104,17 +107,8 @@ function HistoryRecords({ items, search }: { items: EventHistoryItem[]; search: 
             <th scope="row" className="px-3 font-medium text-slate-700">
               {label}
             </th>
-            {item.snapshot ? (
-              <td colSpan={2} className="whitespace-pre-wrap px-3 text-slate-700">
-                <span className="mr-3 text-xs text-slate-500">{t("当时记录")}</span>
-                {after ?? unset}
-              </td>
-            ) : (
-              <>
-                <td className="whitespace-pre-wrap px-3 text-slate-500">{before ?? unset}</td>
-                <td className="whitespace-pre-wrap px-3 font-medium text-slate-900">{after ?? unset}</td>
-              </>
-            )}
+            <td className="whitespace-pre-wrap px-3 text-slate-500">{before ?? unset}</td>
+            <td className="whitespace-pre-wrap px-3 font-medium text-slate-900">{after ?? unset}</td>
           </tr>
         ))}
       </tbody>
@@ -162,6 +156,7 @@ export default function EventHistoryPage() {
   const { state } = useLocation();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
+  const [showInitial, setShowInitial] = useState(false);
   const { organization, allows, isPending, error } = useOrganizationPermissions();
   const userId = localStorage.getItem("user_id");
   const eventId = Number(id);
@@ -185,10 +180,14 @@ export default function EventHistoryPage() {
     gcTime: 0,
     retry: false,
   });
+  const { records, hasInitialValues } = useMemo(
+    () => compareEventHistory(history.data ?? [], showInitial),
+    [history.data, showInitial],
+  );
 
   return (
     <main className="rounded-xl border border-slate-200 bg-white text-slate-800">
-      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-slate-200 px-4 py-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto_auto]">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-slate-200 px-4 py-4 sm:px-6 xl:grid-cols-[minmax(0,1fr)_auto_auto]">
         <div className="contents min-w-0 items-center gap-3 sm:flex">
           <div className="hidden size-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 sm:flex">
             <History size={21} aria-hidden />
@@ -214,19 +213,30 @@ export default function EventHistoryPage() {
           </div>
         </div>
         {!warning && history.isSuccess && history.data.length > 0 && (
-          <div className="col-span-2 lg:col-span-1 lg:w-72">
-            <Input
-              allowClear
-              prefix={<Search size={15} className="mr-1 text-slate-400" aria-hidden />}
-              placeholder={t("搜索操作者、字段或内容")}
-              aria-label={t("搜索操作者、字段或内容")}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
+          <div className="col-span-2 flex flex-wrap items-center gap-3 xl:col-span-1">
+            {hasInitialValues && (
+              <Checkbox
+                className="shrink-0"
+                checked={showInitial}
+                onChange={(event) => setShowInitial(event.target.checked)}
+              >
+                {t("显示初始值")}
+              </Checkbox>
+            )}
+            <div className="min-w-0 flex-1 basis-56 xl:w-60 xl:flex-none 2xl:w-72">
+              <Input
+                allowClear
+                prefix={<Search size={15} className="mr-1 text-slate-400" aria-hidden />}
+                placeholder={t("搜索操作者、字段或内容")}
+                aria-label={t("搜索操作者、字段或内容")}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </div>
           </div>
         )}
         <Button
-          className="col-start-2 row-start-1 lg:col-start-3"
+          className="col-start-2 row-start-1 xl:col-start-3"
           icon={<ArrowLeft size={15} aria-hidden />}
           onClick={() => (fromList ? navigate(-1) : navigate(ROUTE_PATHS.eventAnalysis, { replace: true }))}
         >
@@ -234,7 +244,16 @@ export default function EventHistoryPage() {
         </Button>
       </header>
       {!warning && history.isSuccess ? (
-        <HistoryRecords items={history.data} search={search} />
+        records.length ? (
+          <HistoryRecords items={records} search={search} />
+        ) : (
+          <Empty
+            className="py-10"
+            description={
+              hasInitialValues ? t("暂无可对比的变更，勾选“显示初始值”可查看首次记录的值") : t("暂无修改履历")
+            }
+          />
+        )
       ) : (
         <div className="p-4 sm:p-6">
           {warning ? (
