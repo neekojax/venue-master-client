@@ -125,7 +125,7 @@ export const useEventList = (poolType: string) => {
 // 自定义 Hook: 使用场地列表
 export const useEventLogList = (poolType: string, Eventid: number) => {
   return useQuery({
-    queryKey: ["event-log-list", Eventid], // 添加 poolType 到 queryKey
+    queryKey: ["event-log-list", Eventid, poolType, localStorage.getItem("user_id")],
     queryFn: () => getAllVEvent(poolType, Number(Eventid)), // 传递 poolType 参数
   });
 };

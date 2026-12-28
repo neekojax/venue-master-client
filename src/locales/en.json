@@ -1,4 +1,12 @@
 {
+  "事件日期": "Event date",
+  "修改履历": "Change history",
+  "修改前": "Before",
+  "修改后": "After",
+  "当时记录": "Recorded value",
+  "未填写": "Not set",
+  "无法加载事件修改履历": "Could not load the event history",
+  "暂无修改履历": "No changes recorded",
   "读取当前组织权限失败": "Could not load permissions for the current organization",
   "当前组织无变更审核权限": "You do not have access to change reviews for this organization",
   "我提交的": "My submissions",

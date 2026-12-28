@@ -30,6 +30,7 @@ import { useSelector, useSettingsStore } from "@/stores"; // 根据实际路径�
 import { getTimeDifference } from "@/utils/date";
 
 import { t } from "@/locales";
+import EventHistory from "@/pages/venue/components/EventHistory";
 import UploadExcel from "@/pages/venue/components/UploadExcel";
 import {
   useDeleteUpdate,
@@ -249,12 +250,13 @@ const App: React.FC = () => {
     {
       title: t("操作"),
       key: "action",
-      width: 76,
+      width: allows("event:update") || allows("event:delete") ? 164 : 106,
       fixed: "right",
       align: "center",
-      hidden: !allows("event:update") && !allows("event:delete"),
+      hidden: !allows("event:list") && !allows("event:update") && !allows("event:delete"),
       render: (_, record) => (
-        <Space size={2}>
+        <Space size={4}>
+          {allows("event:list") && <EventHistory record={record} organization={poolType} />}
           {allows("event:update") && (
             <Button
               type="text"

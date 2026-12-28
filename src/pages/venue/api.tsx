@@ -171,6 +171,23 @@ export const fetchEventLogForExport = async (poolType: string, params?: Record<s
   return await fetchGet(`/event/listEventForExport/${poolType}`, params, { responseType: "blob" });
 };
 
+export type EventHistoryItem = {
+  actor: string;
+  action: "create" | "update";
+  created_at: string;
+  snapshot: boolean;
+  fields: { name: string; old: string | null; new: string | null }[];
+};
+
+export const fetchEventHistory = async (
+  eventId: number,
+  signal: AbortSignal,
+): Promise<EventHistoryItem[]> => {
+  const response = await fetchGet(`/event/${eventId}/history`, undefined, { signal });
+  if (!Array.isArray(response?.data?.list)) throw new Error("Invalid event history response");
+  return response.data.list;
+};
+
 // /event/operationLogs/:eventId 获取事件操作日志
 export const fetchEventOperationLogs = async (eventId: number) => {
   return await fetchGet(`/event/operationLogs/${eventId}`);

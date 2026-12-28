@@ -20,7 +20,6 @@ import {
   Button,
   Checkbox,
   DatePicker,
-  Drawer,
   Dropdown,
   Form,
   Input,
@@ -50,6 +49,7 @@ import "../event-management.css";
 
 import { t } from "@/locales";
 import { fetchEventLogForExport } from "@/pages/venue/api.tsx";
+import EventHistory from "@/pages/venue/components/EventHistory";
 // import { getTimeDifference } from "@/utils/date";
 import {
   useDeleteUpdate,
@@ -609,10 +609,13 @@ const App: React.FC<{ storageKey: string }> = ({ storageKey }) => {
     },
   ];
 
-  const canViewLogs = localStorage
-    .getItem("permission_routes")
-    ?.split(",")
-    .some((path) => path === ROUTE_PATHS.logs || path === ROUTE_PATHS.logsDetail(":id"));
+  const canViewHistory = allows("event:list");
+  const canViewLogs =
+    allows("audit:read") &&
+    localStorage
+      .getItem("permission_routes")
+      ?.split(",")
+      .some((path) => path === ROUTE_PATHS.logs || path === ROUTE_PATHS.logsDetail(":id"));
   const actionItems: MenuProps["items"] = [];
   if (allows("event:update")) {
     actionItems.push({ key: "edit", label: t("编辑"), icon: <EditOutlined /> });
@@ -620,25 +623,30 @@ const App: React.FC<{ storageKey: string }> = ({ storageKey }) => {
   if (allows("event:delete")) {
     actionItems.push({ key: "delete", label: t("删除"), icon: <DeleteOutlined />, danger: true });
   }
-  if (canViewLogs || actionItems.length > 0) {
+  const hasMenu = canViewLogs || actionItems.length > 0;
+  if (canViewHistory || hasMenu) {
     columns.push({
       title: headerTitle(t("操作")),
       key: "action",
-      width: 120,
+      width: canViewHistory && hasMenu ? 142 : 106,
       fixed: "right",
       render: (_, record) => (
-        <Space size={16}>
-          {canViewLogs && (
-            <Link to={ROUTE_PATHS.logsDetail(record.id)} className="text-[#0958D9] hover:text-[#0958D9]">
-              {t("查看")}
-            </Link>
-          )}
-          {actionItems.length > 0 && (
+        <Space size={8}>
+          {canViewHistory && <EventHistory record={record} organization={poolType} />}
+          {hasMenu && (
             <Dropdown
               overlayClassName="event-log-action-menu"
               trigger={["click"]}
               menu={{
-                items: actionItems,
+                items: canViewLogs
+                  ? [
+                      {
+                        key: "audit",
+                        label: <Link to={ROUTE_PATHS.logsDetail(record.id)}>{t("操作日志")}</Link>,
+                      },
+                      ...actionItems,
+                    ]
+                  : actionItems,
                 onClick: ({ key }) => {
                   if (key === "edit") {
                     handleEdit(record);
@@ -741,80 +749,6 @@ const App: React.FC<{ storageKey: string }> = ({ storageKey }) => {
       setIsModalVisible(false);
     });
   };
-
-  // 操作日志抽屉
-  const [opDrawerOpen, setOpDrawerOpen] = useState(false);
-  const [opLoading] = useState(false);
-  const [opLogs] = useState<any[]>([]);
-  const [opEventId] = useState<number | null>(null);
-
-  // const handleOpenOperationLogs = async (record: any) => {
-  //   setOpEventId(record.id);
-  //   setOpDrawerOpen(true);
-  //   setOpLoading(true);
-  //   try {
-  //     const res: any = await fetchEventOperationLogs(record.id);
-  //     // console.log("res", res);
-  //     const rows = Array.isArray(res?.data.list)
-  //       ? res.data.list
-  //       : Array.isArray(res?.data?.data)
-  //         ? res.data.data
-  //         : [];
-  //     setOpLogs(rows || []);
-  //   } catch (e: any) {
-  //     message.error("获取操作日志失败");
-  //     setOpLogs([]);
-  //   } finally {
-  //     setOpLoading(false);
-  //   }
-  // };
-
-  const opColumns = React.useMemo(() => {
-    const cols: ColumnsType<any> = [
-      { title: t("用户"), dataIndex: "username", key: "username", width: 120, ellipsis: true },
-
-      { title: t("状态"), dataIndex: "response_status", key: "response_status", width: 100, ellipsis: true },
-      {
-        title: t("操作类型"),
-        dataIndex: "operation_type",
-        key: "operation_type",
-        width: 140,
-        ellipsis: true,
-      },
-      {
-        title: t("描述"),
-        dataIndex: "operation_desc",
-        key: "operation_desc",
-        width: 120,
-        ellipsis: { showTitle: false },
-        render: (text: any) => (
-          <Tooltip placement="topLeft" title={String(text ?? "")}>
-            <span
-              style={{
-                display: "inline-block",
-                maxWidth: "100%",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-                verticalAlign: "middle",
-              }}
-            >
-              {text ?? "-"}
-            </span>
-          </Tooltip>
-        ),
-      },
-      { title: "IP", dataIndex: "ip", key: "ip", width: 130, ellipsis: true },
-      {
-        title: t("时间"),
-        dataIndex: "created_at",
-        key: "created_at",
-        width: 180,
-        render: (text: any) => (text ? dayjs(text).format("YYYY-MM-DD HH:mm:ss") : "-"),
-      },
-    ];
-    return cols;
-  }, [opLogs]);
 
   return (
     <div className="event-log-view">
@@ -1298,27 +1232,6 @@ const App: React.FC<{ storageKey: string }> = ({ storageKey }) => {
           />
         </div>
       </div>
-      <Drawer
-        title={t("操作日志{{value}}", { value: opEventId ? ` #${opEventId}` : "" })}
-        placement="right"
-        width={720}
-        onClose={() => setOpDrawerOpen(false)}
-        open={opDrawerOpen}
-        destroyOnClose
-        bodyStyle={{ padding: 0 }}
-      >
-        <div style={{ padding: 16 }}>
-          <Table
-            loading={opLoading}
-            columns={opColumns as any}
-            dataSource={(opLogs || []).map((r: any, idx: number) => ({ key: idx, ...r }))}
-            pagination={false}
-            sticky
-            scroll={{ y: "60vh" }}
-            size="small"
-          />
-        </div>
-      </Drawer>
       <Modal
         title={form.getFieldValue("id") ? t("编辑事件") : t("新增事件")}
         open={isModalVisible}

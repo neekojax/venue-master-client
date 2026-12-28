@@ -27,10 +27,12 @@ import { Spin } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import isBetween from "dayjs/plugin/isBetween"; // 引入 isBetween 插件
+import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 import { useSelector, useSettingsStore } from "@/stores"; // 根据实际路径调整
 import { getTimeDifference } from "@/utils/date";
 
 import { t } from "@/locales";
+import EventHistory from "@/pages/venue/components/EventHistory";
 import UploadExcel from "@/pages/venue/components/UploadExcel";
 import {
   useAllEventPages,
@@ -66,6 +68,7 @@ const App: React.FC = () => {
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [selectedRowKeys] = useState<React.Key[]>([]);
   const [form] = Form.useForm();
+  const { allows } = useOrganizationPermissions();
   const { poolType } = useSettingsStore(useSelector(["poolType"]));
   // 聚合分页：每次拉 100 条，循环至总量
   const { data, isLoading } = useAllEventPages(poolType, 1000);
@@ -331,24 +334,32 @@ const App: React.FC = () => {
     {
       title: t("操作"),
       key: "action",
-      width: 120,
+      width: allows("event:update") || allows("event:delete") ? 164 : 106,
       fixed: "right",
+      hidden: !allows("event:list") && !allows("event:update") && !allows("event:delete"),
       render: (_, record) => (
-        <Space size="middle">
-          <Button
-            type="text"
-            icon={<EditOutlined />}
-            onClick={() => handleEdit(record)}
-            className="!rounded-button"
-          />
-          <Popconfirm
-            title={t("确定要删除这条记录吗？")}
-            onConfirm={() => handleDelete(record.id)}
-            okText={t("确定")}
-            cancelText={t("取消")}
-          >
-            <Button type="text" icon={<DeleteOutlined />} className="!rounded-button" />
-          </Popconfirm>
+        <Space size={4}>
+          {allows("event:list") && <EventHistory record={record} organization={poolType} />}
+          {allows("event:update") && (
+            <Button
+              type="text"
+              size="small"
+              aria-label={t("编辑事件")}
+              icon={<EditOutlined />}
+              onClick={() => handleEdit(record)}
+              className="!rounded-button"
+            />
+          )}
+          {allows("event:delete") && (
+            <Popconfirm
+              title={t("确定要删除这条记录吗？")}
+              onConfirm={() => handleDelete(record.id)}
+              okText={t("确定")}
+              cancelText={t("取消")}
+            >
+              <Button type="text" size="small" aria-label={t("删除")} icon={<DeleteOutlined />} />
+            </Popconfirm>
+          )}
         </Space>
       ),
     },
@@ -440,6 +451,7 @@ const App: React.FC = () => {
             <Button
               type="primary"
               icon={<PlusOutlined />}
+              hidden={!allows("event:create")}
               onClick={handleAdd}
               size="middle"
               className="!rounded-button"
