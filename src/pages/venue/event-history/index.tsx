@@ -156,7 +156,7 @@ export default function EventHistoryPage() {
   const { state } = useLocation();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
-  const [showInitial, setShowInitial] = useState(false);
+  const [showInitial, setShowInitial] = useState(true);
   const { organization, allows, isPending, error } = useOrganizationPermissions();
   const userId = localStorage.getItem("user_id");
   const eventId = Number(id);
