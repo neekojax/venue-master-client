@@ -1,5 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 import { BUSINESS_SYSTEMS, UTILITY_TOOLS } from "./constants";
+import { externalUrl } from "@/utils/externalUrl";
 
 import styles from "./utility.module.css";
 
@@ -15,7 +16,7 @@ export default function UtilityTools() {
           {BUSINESS_SYSTEMS.map((system) => (
             <a
               key={system.id}
-              href={system.url}
+              href={externalUrl(system.url)}
               target="_blank"
               rel="noopener noreferrer"
               className={styles.system}
@@ -40,7 +41,7 @@ export default function UtilityTools() {
           {UTILITY_TOOLS.map((tool) => (
             <a
               key={tool.id}
-              href={tool.url}
+              href={externalUrl(tool.url)}
               target="_blank"
               rel="noopener noreferrer"
               className={styles.tool}

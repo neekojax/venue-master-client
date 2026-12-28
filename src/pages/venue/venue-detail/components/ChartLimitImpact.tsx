@@ -52,7 +52,7 @@ const WaveLineCard: React.FC<{ mode?: "day" | "week"; weeklyData?: WeeklyChartPo
           return params
             .map((item: any) =>
               t("{{value}}<br>{{marker}}限电影响：{{value2}}%", {
-                value: item.name || "",
+                value: echarts.format.encodeHTML(item.name || ""),
                 marker: item.marker,
                 value2: item.value.toFixed(2),
               }),

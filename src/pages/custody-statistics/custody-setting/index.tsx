@@ -5,6 +5,7 @@ import { Alert, Input, message, Space, Spin } from "antd";
 import ActionButton, { ActionButtonMode } from "@/components/action-button";
 import EditTable from "@/components/edit-table";
 import useAuthRedirect from "@/hooks/useAuthRedirect.ts";
+import { externalUrl } from "@/utils/externalUrl";
 import { getShortenedLink } from "@/utils/short-link.ts";
 
 import { t } from "@/locales";
@@ -104,7 +105,7 @@ export default function SettingPage() {
         width: 300,
         render: (link: string) => (
           <a
-            href={link}
+            href={externalUrl(link)}
             target="_blank"
             rel="noopener noreferrer"
             style={{ color: "#252F4A" }}

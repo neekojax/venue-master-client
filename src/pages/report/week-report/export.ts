@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
 import type { DailyData, DataItem, WeeklyReportSnapshot, WeeklyReportSummary } from "./components/types";
+import { reportText as plainText } from "./richText";
 
 import { t } from "@/locales";
 
@@ -63,17 +64,6 @@ function isTuned(row: DataItem | DailyData) {
 
 function percent(value?: number) {
   return value == null ? null : value / 100;
-}
-
-function plainText(html?: string) {
-  if (!html) return "";
-  const decoder = document.createElement("textarea");
-  decoder.innerHTML = html;
-  const template = document.createElement("template");
-  template.innerHTML = decoder.value;
-  template.content.querySelectorAll("style, script").forEach((node) => node.remove());
-  template.content.querySelectorAll("br, p, li, div").forEach((node) => node.after("\n"));
-  return template.content.textContent?.trim() ?? "";
 }
 
 function fill(argb: string): ExcelJS.Fill {

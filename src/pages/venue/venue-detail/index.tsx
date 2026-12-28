@@ -21,6 +21,7 @@ import {
 import type { VenueStats } from "./types";
 import { useSelector, useSettingsStore } from "@/stores";
 import { getLoginAccountId } from "@/utils/account-preferences";
+import { externalUrl } from "@/utils/externalUrl";
 
 import "./index.css";
 
@@ -106,7 +107,7 @@ const VenueDetail: React.FC = () => {
                 {t("矿工号:")}{" "}
                 {basicInfo?.sub_accounts?.map((item, index) => (
                   <span key={item.pool_id}>
-                    <a href={item.pool_link} target="_blank" rel="noreferrer">
+                    <a href={externalUrl(item.pool_link)} target="_blank" rel="noopener noreferrer">
                       {item.pool_name}
                     </a>
                     {index !== basicInfo.sub_accounts.length - 1 && " "}

@@ -78,7 +78,7 @@ const ChartPriceCard: React.FC<{
           return params
             .map((item: any) =>
               t("{{value}}<br>{{marker}}单价：{{value2}} USDT", {
-                value: item.name || "",
+                value: echarts.format.encodeHTML(item.name || ""),
                 marker: item.marker,
                 value2: item.value,
               }),

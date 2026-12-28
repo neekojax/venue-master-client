@@ -1,5 +1,6 @@
 import React from "react";
 import { VenueWeatherAlert } from "../types";
+import { externalUrl } from "@/utils/externalUrl";
 
 import { t } from "@/locales";
 
@@ -76,7 +77,7 @@ const ForecastAlerts: React.FC<Props> = ({ forecasts }) => {
               {/* Action */}
               <div className="md:w-24 flex-shrink-0 flex justify-end">
                 <a
-                  href={day.detail_url || "#"}
+                  href={externalUrl(day.detail_url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-[10px] font-bold text-blue-600 hover:text-blue-800 flex items-center bg-blue-50 px-2.5 py-1.5 rounded-lg transition-colors border border-blue-100/50"

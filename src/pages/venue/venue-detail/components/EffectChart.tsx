@@ -39,7 +39,7 @@ const EffectChart: React.FC<EffectChartProps> = ({ data }) => {
       tooltip: {
         trigger: "item",
         formatter: function (params: any) {
-          return `${params.seriesName} <br/>${params.name}: ${params.value.toFixed(2)}%`;
+          return `${echarts.format.encodeHTML(params.seriesName)} <br/>${echarts.format.encodeHTML(params.name)}: ${params.value.toFixed(2)}%`;
         },
       },
       legend: {

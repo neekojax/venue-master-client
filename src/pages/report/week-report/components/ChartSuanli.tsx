@@ -40,7 +40,7 @@ const WaveLineCard: React.FC<Props> = ({ hashEffectiveRate }) => {
           return params
             .map((item: any) =>
               t("{{value}}<br>{{marker}}算力有效率：{{value2}}%", {
-                value: item.name || "",
+                value: echarts.format.encodeHTML(item.name || ""),
                 marker: item.marker,
                 value2: item.value.toFixed(2),
               }),

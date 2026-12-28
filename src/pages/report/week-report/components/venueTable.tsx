@@ -1,91 +1,19 @@
 import React, { useEffect, useState } from "react";
 import ReactQuill from "react-quill";
-import DOMPurify from "dompurify";
-import ShareCell, { ShareError } from "@/components/reconciliation/ShareCell";
-import { useReconciliation } from "@/components/reconciliation/useReconciliation";
-import { formatSettlementAmount } from "@/utils/format";
-
-import "react-quill/dist/quill.snow.css";
-
-// 仅在展示端保留有限的样式属性，避免丢失常见格式（颜色/背景/对齐/字号）
-const sanitizeHTML = (html?: string) =>
-  DOMPurify.sanitize(html || "", {
-    USE_PROFILES: { html: true },
-    // 扩展允许的属性以支持图片、视频等常见内容
-    ALLOWED_ATTR: [
-      "class",
-      "style",
-      "href",
-      "target",
-      "rel",
-      "align",
-      "src",
-      "alt",
-      "title",
-      "width",
-      "height",
-      "controls",
-      "frameborder",
-      "allow",
-      "allowfullscreen",
-      "referrerpolicy",
-    ],
-    // 扩展允许的标签，尽量覆盖常见富文本场景
-    ALLOWED_TAGS: [
-      "p",
-      "br",
-      "span",
-      "strong",
-      "em",
-      "u",
-      "s",
-      "a",
-      "ul",
-      "ol",
-      "li",
-      "blockquote",
-      "code",
-      "pre",
-      "h1",
-      "h2",
-      "h3",
-      "div",
-      "img",
-      "video",
-      "sub",
-      "sup",
-      "table",
-      "thead",
-      "tbody",
-      "tr",
-      "th",
-      "td",
-    ],
-  });
-
-// 将后端可能存储的 HTML 实体（如 &lt;br/&gt;）还原为真实标签
-// const decodeHTML = (html?: string) => {
-//   if (!html) return "";
-//   console.log("html11", html);
-//   const el = document.createElement("textarea");
-//   el.innerHTML = html;
-//   return el.value;
-// };
-
-// const decodeHTML = (html?: string) => html || "";
-const decodeHTML = (html?: string) => {
-  if (!html) return "";
-  const el = document.createElement("textarea");
-  el.innerHTML = html;
-  return el.value;
-};
-
 import { Link } from "react-router-dom";
 import { EditOutlined } from "@ant-design/icons";
 import { Button, Form, message, Modal, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import type { Delta } from "quill";
+import ShareCell, { ShareError } from "@/components/reconciliation/ShareCell";
+import { useReconciliation } from "@/components/reconciliation/useReconciliation";
+import { cleanEditorHtml, readReportHtml } from "../richText";
+import ReportRichText from "./ReportRichText";
 import SitePerformanceCard from "./SitePerformanceCard";
 import type { DataItem } from "./types";
+import { formatSettlementAmount } from "@/utils/format";
+
+import "react-quill/dist/quill.snow.css";
 
 import { t } from "@/locales";
 import { fetchWeekEvent } from "@/pages/report/api.tsx";
@@ -160,9 +88,29 @@ const formats = [
   "align",
   "link",
   "image",
+  "alt",
+  "width",
+  "height",
   "color",
   "background",
 ];
+
+// 弹窗挂载时 Quill 可能无法从计算样式判断段落边界。保留已有换行，
+// 仅补上缺少的换行和表格列分隔，避免首次编辑将相邻文字合并。
+function preserveBlock(node: HTMLElement, delta: Delta) {
+  const last = delta.ops[delta.ops.length - 1];
+  if (!last || (typeof last.insert === "string" && last.insert.endsWith("\n"))) return delta;
+  if (node.matches("td,th")) {
+    return node.nextElementSibling ? delta.insert(" | ") : delta;
+  }
+  const attrs = last.attributes ?? {};
+  const lineFormats = Object.fromEntries(
+    ["align", "header", "list", "blockquote", "indent"]
+      .filter((key) => attrs[key])
+      .map((key) => [key, attrs[key]]),
+  );
+  return delta.insert("\n", lineFormats);
+}
 
 // 富文本编辑器（React-Quill）：保留格式、支持常用工具栏与行高设置
 const SimpleRichEditor: React.FC<{
@@ -171,9 +119,6 @@ const SimpleRichEditor: React.FC<{
   placeholder?: string;
   refreshKey?: string | number; // 用于强制刷新组件
 }> = ({ value = "", onChange, placeholder, refreshKey }) => {
-  // console.log("value >> SimpleRichEditor", value);
-  const quillRef = React.useRef<ReactQuill | null>(null);
-
   const modules = {
     toolbar: [
       [{ header: [1, 2, 3, false] }],
@@ -186,37 +131,21 @@ const SimpleRichEditor: React.FC<{
     ],
     clipboard: {
       matchVisual: false,
+      matchers: [["p,div,article,section,h1,h2,h3,h4,h5,h6,pre,blockquote,li,tr,td,th", preserveBlock]],
     },
   };
-
-  // 当外部传入的 HTML 发生变化时，使用 Quill 的 dangerouslyPasteHTML 进行导入，避免格式丢失
-  React.useEffect(() => {
-    const incoming = value || "";
-    const quillInstance: any = (quillRef.current as any)?.getEditor?.() || (quillRef.current as any)?.editor;
-    if (!quillInstance) return;
-    try {
-      const currentHTML = quillInstance?.root?.innerHTML || "";
-      // 仅当传入值包含 HTML 且与当前内容不一致时粘贴，减少不必要覆盖
-      if (incoming && incoming.includes("<") && incoming !== currentHTML) {
-        quillInstance.clipboard.dangerouslyPasteHTML(incoming);
-      }
-    } catch (e) {
-      // 兜底：不抛错影响页面，保持受控 value 渲染
-      console.warn("Quill dangerouslyPasteHTML failed:", e);
-    }
-  }, [value, refreshKey]);
 
   return (
     <div>
       <ReactQuill
         key={refreshKey}
-        ref={quillRef}
         theme="snow"
         value={value || ""}
         placeholder={placeholder || t("请输入内容")}
         modules={modules}
-        onChange={(html) => {
-          onChange?.(html);
+        onChange={(html, _delta, source) => {
+          // Quill rewrites legacy markup on import. Only an actual edit should replace the form value.
+          if (source === "user") onChange?.(html);
         }}
         formats={formats}
       />
@@ -258,9 +187,9 @@ const VenuePage: React.FC<VenueTableProps> = ({ data, startDate, endDate, onRequ
         venue_id: editingRecord.venue_id,
         start_date: startDate,
         end_date: endDate,
-        event_reason: values.event_reason,
-        follow_up: values.follow_up,
-        progress: values.progress,
+        event_reason: cleanEditorHtml(values.event_reason),
+        follow_up: cleanEditorHtml(values.follow_up),
+        progress: cleanEditorHtml(values.progress),
       };
       await fetchWeekEvent(payload);
       message.success(t("周报事件已更新"));
@@ -280,15 +209,13 @@ const VenuePage: React.FC<VenueTableProps> = ({ data, startDate, endDate, onRequ
 
   useEffect(() => {
     if (editingRecord) {
-      // console.log("editingRecord>>222", editingRecord.event_reason);
       form.setFieldsValue({
-        event_reason: decodeHTML(editingRecord.event_reason || ""),
-        follow_up: decodeHTML(editingRecord.follow_up || ""),
-        progress: decodeHTML(editingRecord.progress || ""),
+        event_reason: readReportHtml(editingRecord.event_reason),
+        follow_up: readReportHtml(editingRecord.follow_up),
+        progress: readReportHtml(editingRecord.progress),
       });
-      // 刷新组件状态
     }
-  }, [editingRecord]);
+  }, [editingRecord, form]);
 
   const { sites, failed, retry } = useReconciliation({
     start: startDate ?? "",
@@ -600,41 +527,7 @@ const VenuePage: React.FC<VenueTableProps> = ({ data, startDate, endDate, onRequ
       dataIndex: "event_reason",
       key: "event_reason",
       align: "left",
-      render: (text: string | undefined) => {
-        const safe = sanitizeHTML(decodeHTML(text));
-        if (!safe) return <span>-</span>;
-        return (
-          <Tooltip
-            title={
-              <div
-                className="text-[12px] content-html"
-                style={{
-                  width: 200,
-                  whiteSpace: "normal",
-                  overflowWrap: "anywhere",
-                  wordBreak: "break-word",
-                }}
-                dangerouslySetInnerHTML={{ __html: safe }}
-              />
-            }
-            placement="top"
-          >
-            <div
-              className="text-[12px] content-html"
-              style={{
-                display: "inline-block",
-                width: 200,
-                whiteSpace: "normal",
-                overflowWrap: "anywhere",
-                wordBreak: "break-word",
-                verticalAlign: "middle",
-                textAlign: "left",
-              }}
-              dangerouslySetInnerHTML={{ __html: safe }}
-            />
-          </Tooltip>
-        );
-      },
+      render: (text?: string) => <ReportRichText value={text} />,
     },
     {
       title: t("跟进事项"),
@@ -642,41 +535,7 @@ const VenuePage: React.FC<VenueTableProps> = ({ data, startDate, endDate, onRequ
       dataIndex: "follow_up",
       key: "follow_up",
       align: "left",
-      render: (text: string | undefined) => {
-        const safe = sanitizeHTML(decodeHTML(text));
-        if (!safe) return <span>-</span>;
-        return (
-          <Tooltip
-            title={
-              <div
-                className="text-[12px] content-html"
-                style={{
-                  width: 200,
-                  whiteSpace: "normal",
-                  overflowWrap: "anywhere",
-                  wordBreak: "break-word",
-                }}
-                dangerouslySetInnerHTML={{ __html: safe }}
-              />
-            }
-            placement="top"
-          >
-            <div
-              className="text-[12px] content-html"
-              style={{
-                display: "inline-block",
-                width: 200,
-                whiteSpace: "normal",
-                overflowWrap: "anywhere",
-                wordBreak: "break-word",
-                verticalAlign: "middle",
-                textAlign: "left",
-              }}
-              dangerouslySetInnerHTML={{ __html: safe }}
-            />
-          </Tooltip>
-        );
-      },
+      render: (text?: string) => <ReportRichText value={text} />,
     },
     {
       title: t("处理进度"),
@@ -684,41 +543,7 @@ const VenuePage: React.FC<VenueTableProps> = ({ data, startDate, endDate, onRequ
       dataIndex: "progress",
       key: "progress",
       align: "left",
-      render: (text: string | undefined) => {
-        const safe = sanitizeHTML(decodeHTML(text));
-        if (!safe) return <span>-</span>;
-        return (
-          <Tooltip
-            title={
-              <div
-                className="text-[12px] content-html"
-                style={{
-                  width: 200,
-                  whiteSpace: "normal",
-                  overflowWrap: "anywhere",
-                  wordBreak: "break-word",
-                }}
-                dangerouslySetInnerHTML={{ __html: safe }}
-              />
-            }
-            placement="top"
-          >
-            <div
-              className="text-[12px] content-html"
-              style={{
-                display: "inline-block",
-                width: 200,
-                whiteSpace: "normal",
-                overflowWrap: "anywhere",
-                wordBreak: "break-word",
-                verticalAlign: "middle",
-                textAlign: "left",
-              }}
-              dangerouslySetInnerHTML={{ __html: safe }}
-            />
-          </Tooltip>
-        );
-      },
+      render: (text?: string) => <ReportRichText value={text} />,
     },
     {
       title: t("操作"),
@@ -780,24 +605,18 @@ const VenuePage: React.FC<VenueTableProps> = ({ data, startDate, endDate, onRequ
         <Form form={form} layout="vertical" key={editingRecord?.venue_id ?? "form"}>
           <Form.Item name="event_reason" label={t("事件原因")}>
             <SimpleRichEditor
-              value={form.getFieldValue("event_reason")}
-              onChange={(html) => form.setFieldValue("event_reason", html)}
               placeholder={t("请输入事件原因")}
               refreshKey={`event_reason_${editingRecord?.venue_id ?? "form"}`}
             />
           </Form.Item>
           <Form.Item name="progress" label={t("处理进度")}>
             <SimpleRichEditor
-              value={form.getFieldValue("progress")}
-              onChange={(html) => form.setFieldValue("progress", html)}
               placeholder={t("请输入处理进度")}
               refreshKey={`progress_${editingRecord?.venue_id ?? "form"}`}
             />
           </Form.Item>
           <Form.Item name="follow_up" label={t("跟进事项")}>
             <SimpleRichEditor
-              value={form.getFieldValue("follow_up")}
-              onChange={(html) => form.setFieldValue("follow_up", html)}
               placeholder={t("请输入跟进事项")}
               refreshKey={`follow_up_${editingRecord?.venue_id ?? "form"}`}
             />

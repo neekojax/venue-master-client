@@ -51,6 +51,7 @@ import useAuthRedirect from "@/hooks/useAuthRedirect.ts";
 // import PoolSwitcher from "./components/select.tsx";
 import { useSelector, useSettingsStore } from "@/stores";
 import { exportMiningPoolListToExcel } from "@/utils/excel.ts";
+import { externalUrl } from "@/utils/externalUrl";
 import { getShortenedLink } from "@/utils/short-link.ts";
 
 import { useSubmissionReceipt } from "@/pages/reviews/my-submissions";
@@ -1005,7 +1006,7 @@ function OrganizationAccounts({ poolType }: { poolType: string }) {
         render: (link: string) => (
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <a
-              href={link}
+              href={externalUrl(link)}
               target="_blank"
               rel="noopener noreferrer"
               style={{ color: "#1E90FF", fontSize: 12 }}

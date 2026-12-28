@@ -55,9 +55,9 @@ const WaveLineCard: React.FC<{ mode?: "day" | "week"; weeklyData?: WeeklyChartPo
           return params
             .map((item: any) => {
               if (item.seriesName === "故障数") {
-                return `${item.name || ""}<br>${item.marker}${item.seriesName}：${item.value.toFixed(0)}`;
+                return `${echarts.format.encodeHTML(item.name || "")}<br>${item.marker}${echarts.format.encodeHTML(item.seriesName)}：${item.value.toFixed(0)}`;
               } else {
-                return `${item.marker}${item.seriesName}：${item.value.toFixed(2)}%`;
+                return `${item.marker}${echarts.format.encodeHTML(item.seriesName)}：${item.value.toFixed(2)}%`;
               }
             })
             .join("<br/>");

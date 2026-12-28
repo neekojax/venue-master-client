@@ -74,7 +74,7 @@ const ChartSuanliCard: React.FC<{ loading: any; hashRateDiffPercent?: number; ch
           return params
             .map((item: any) =>
               t("{{value}}<br>{{marker}}全网算力：{{value2}} EH/s", {
-                value: item.name || "",
+                value: echarts.format.encodeHTML(item.name || ""),
                 marker: item.marker,
                 value2: item.value.toFixed(2),
               }),

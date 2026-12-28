@@ -6,6 +6,7 @@ import { ReactEcharts } from "@/components/react-echarts"; // 导入自定义的
 import HeaderSection from "./components/HeaderSection";
 import useAuthRedirect from "@/hooks/useAuthRedirect.ts";
 import { useSelector, useSettingsStore } from "@/stores";
+import { externalUrl } from "@/utils/externalUrl";
 
 import "./running-kpi.css";
 
@@ -298,7 +299,7 @@ export default function VenueRunningKpi() {
           return (
             <a
               // @ts-ignore
-              href={link}
+              href={externalUrl(link)}
               target="_blank"
               rel="noopener noreferrer"
               className="text-blue-600 hover:text-blue-800"

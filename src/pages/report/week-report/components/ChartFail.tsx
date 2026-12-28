@@ -40,9 +40,9 @@ const WaveLineCard: React.FC<Props> = ({ failureRate }) => {
           return params
             .map((item: any) => {
               if (item.seriesName === "故障率") {
-                return `${item.name || ""}<br>${item.marker}${item.seriesName}：${item.value.toFixed(2)}%`;
+                return `${echarts.format.encodeHTML(item.name || "")}<br>${item.marker}${echarts.format.encodeHTML(item.seriesName)}：${item.value.toFixed(2)}%`;
               } else {
-                return `${item.marker}${item.seriesName}：${item.value.toFixed(0)}`;
+                return `${item.marker}${echarts.format.encodeHTML(item.seriesName)}：${item.value.toFixed(0)}`;
               }
             })
             .join("<br/>");

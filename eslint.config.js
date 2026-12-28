@@ -35,6 +35,21 @@ export default tseslint.config({
         ignoreRestSiblings: true,
       },
     ],
+    "no-restricted-syntax": [
+      "error",
+      {
+        selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+        message: "使用经过清洗的富文本组件。",
+      },
+      {
+        selector: "AssignmentExpression[left.property.name=/^(innerHTML|outerHTML)$/]",
+        message: "普通文本请使用 textContent 或 JSX。",
+      },
+      {
+        selector: "CallExpression[callee.property.name=/^(insertAdjacentHTML|dangerouslyPasteHTML)$/]",
+        message: "请避免直接插入 HTML。",
+      },
+    ],
     "no-multiple-empty-lines": ["error", { max: 1 }], // 禁止多个空行
     "no-console": process.env.NODE_ENV === "production" ? "error" : "warn",
     "no-debugger": process.env.NODE_ENV === "production" ? "error" : "warn",

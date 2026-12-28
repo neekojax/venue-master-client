@@ -12,6 +12,7 @@ import { ROUTE_PATHS } from "@/constants/common";
 import useAuthRedirect from "@/hooks/useAuthRedirect.ts";
 import { useSelector, useSettingsStore } from "@/stores";
 import { exportHashRateToExcel } from "@/utils/excel";
+import { externalUrl } from "@/utils/externalUrl";
 
 import "./VenueTabs.css";
 
@@ -482,7 +483,7 @@ function OrganizationHashRate({ poolType }: { poolType: string }) {
 
         render: (link: string) => (
           <a
-            href={link}
+            href={externalUrl(link)}
             target="_blank"
             rel="noopener noreferrer"
             style={{ color: "#1677FF" }}
