@@ -50,6 +50,7 @@ export const ROUTE_PATHS = {
   venueWeeklyReportDetail: (venueId: string | number) => `/venue/weekly-report/${venueId}`,
   eventLog: "/venue/event-log",
   eventAnalysis: "/venue/event-analysis",
+  eventHistory: (eventId: string | number) => `/venue/event-history/${eventId}`,
   eventLogList: (venueId: string | number) => `/venue/event-loglist/${venueId}`, // 场地详情，需传参数
   venueSetting: "/venue/setting",
 

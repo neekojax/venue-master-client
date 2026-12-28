@@ -120,6 +120,17 @@ export const venueRoute: RouteObject = {
         crumb: () => <Link to={ROUTE_PATHS.eventAnalysis}>{t("事件分析")}</Link>,
       },
     },
+    {
+      path: ROUTE_PATHS.eventHistory(":eventId"),
+      lazy: async () => ({
+        Component: (await import("@/pages/venue/event-history")).default,
+      }),
+      HydrateFallback: ProgressBar,
+      handle: {
+        title: t("修改履历"),
+        crumb: () => t("修改履历"),
+      },
+    },
 
     {
       path: ROUTE_PATHS.venueSetting,

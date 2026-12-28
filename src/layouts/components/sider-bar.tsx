@@ -50,6 +50,7 @@ const detailMenus: [string, string][] = [
   [ROUTE_PATHS.venueEnvironmentHistory(":venueId"), ROUTE_PATHS.venueEnvironment],
   [ROUTE_PATHS.miningSiteDetail(":venueId"), ROUTE_PATHS.venueSetting],
   [ROUTE_PATHS.eventLog, ROUTE_PATHS.eventAnalysis],
+  [ROUTE_PATHS.eventHistory(":eventId"), ROUTE_PATHS.eventAnalysis],
   ["/venue/event-log-list/:venueId/:venueName", ROUTE_PATHS.eventAnalysis],
   [`${ROUTE_PATHS.dataSummary}/*`, ROUTE_PATHS.dataSummary],
   [ROUTE_PATHS.dailySnapshot, ROUTE_PATHS.dailyReport],

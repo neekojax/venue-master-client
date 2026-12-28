@@ -39,7 +39,6 @@ import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import isBetween from "dayjs/plugin/isBetween"; // 引入 isBetween 插件
 import { EventLogParam } from "../../type";
-import { ROUTE_PATHS } from "@/constants/common";
 import { useOrganizationPermissions } from "@/hooks/use-organization-permissions";
 import { useSelector, useSettingsStore } from "@/stores"; // 根据实际路径调整
 import { exportEventLogsToExcel } from "@/utils/excel";
@@ -610,12 +609,6 @@ const App: React.FC<{ storageKey: string }> = ({ storageKey }) => {
   ];
 
   const canViewHistory = allows("event:list");
-  const canViewLogs =
-    allows("audit:read") &&
-    localStorage
-      .getItem("permission_routes")
-      ?.split(",")
-      .some((path) => path === ROUTE_PATHS.logs || path === ROUTE_PATHS.logsDetail(":id"));
   const actionItems: MenuProps["items"] = [];
   if (allows("event:update")) {
     actionItems.push({ key: "edit", label: t("编辑"), icon: <EditOutlined /> });
@@ -623,7 +616,7 @@ const App: React.FC<{ storageKey: string }> = ({ storageKey }) => {
   if (allows("event:delete")) {
     actionItems.push({ key: "delete", label: t("删除"), icon: <DeleteOutlined />, danger: true });
   }
-  const hasMenu = canViewLogs || actionItems.length > 0;
+  const hasMenu = actionItems.length > 0;
   if (canViewHistory || hasMenu) {
     columns.push({
       title: headerTitle(t("操作")),
@@ -638,15 +631,7 @@ const App: React.FC<{ storageKey: string }> = ({ storageKey }) => {
               overlayClassName="event-log-action-menu"
               trigger={["click"]}
               menu={{
-                items: canViewLogs
-                  ? [
-                      {
-                        key: "audit",
-                        label: <Link to={ROUTE_PATHS.logsDetail(record.id)}>{t("操作日志")}</Link>,
-                      },
-                      ...actionItems,
-                    ]
-                  : actionItems,
+                items: actionItems,
                 onClick: ({ key }) => {
                   if (key === "edit") {
                     handleEdit(record);
