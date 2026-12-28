@@ -42,23 +42,34 @@ function formatHashrateE(value: number) {
   return `${Number(value).toFixed(4)} E`;
 }
 
-/** 算力轴下限为最低算力的 50%，上限略高于最大值 */
-function computeHashrateAxisBounds(values: number[]) {
-  const valid = values.filter((v) => Number.isFinite(v));
+const HASHRATE_AXIS = 0;
+const COUNT_AXIS = 1;
+
+function computeAxisBounds(values: number[], axis: typeof HASHRATE_AXIS | typeof COUNT_AXIS) {
+  const valid = values.filter(Number.isFinite);
   if (valid.length === 0) return {};
 
-  const min = Math.min(...valid);
-  const max = Math.max(...valid);
-  const span = max - min;
-  const axisMin = min * 0.5;
+  // 按最小显示单位（0.0001 E 或 1 台）计算，避免相邻刻度舍入后重复。
+  const factor = axis === HASHRATE_AXIS ? 10_000 : 1;
+  const low = Math.round(Math.min(...valid) * factor);
+  const high = Math.round(Math.max(...valid) * factor);
+  const divisions = 5;
 
-  if (span === 0) {
-    const pad = Math.max(Math.abs(max) * 0.0005, 0.00005);
-    return { min: axisMin, max: max + pad };
+  if (axis === COUNT_AXIS && low === high) {
+    const interval = Math.max(1, Math.round(high * 0.001));
+    const min = Math.max(0, high - (divisions - 1) * interval);
+    return { min, max: min + divisions * interval, interval };
   }
 
-  const pad = span * 0.03;
-  return { min: axisMin, max: max + pad };
+  // 在数据两端留白，并保留至少 0.2% 的显示范围，避免过度放大微小变化。
+  const span = Math.max((high - low) * 1.25, high * 0.002, divisions);
+  const step = span / divisions;
+  const magnitude = 10 ** Math.floor(Math.log10(step));
+  const multiple = [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 10].find((n) => n * magnitude >= step) ?? 10;
+  const interval = Math.ceil(multiple * magnitude);
+  const start = Math.round((low + high) / (2 * interval) - divisions / 2) * interval;
+  const min = Math.max(0, start);
+  return { min: min / factor, max: (min + divisions * interval) / factor, interval: interval / factor };
 }
 
 export default function OverviewChart({
@@ -83,17 +94,11 @@ export default function OverviewChart({
   }, []);
 
   const option = useMemo(() => {
-    const countSeriesVisible = LEGEND_ITEMS.some(
-      (item) => item.name !== HASHRATE_SERIES_NAME && seriesVisible[item.name],
-    );
-    const hashrateSeriesVisible = seriesVisible[HASHRATE_SERIES_NAME];
-    const hashrateAxisBounds = computeHashrateAxisBounds(data.map((d) => d.totalHashrate));
-
     const allSeries = [
       {
         name: t("理论在架数"),
         type: "line" as const,
-        yAxisIndex: 0,
+        yAxisIndex: COUNT_AXIS,
         data: data.map((d) => d.theoreticalOnline),
         lineStyle: { type: "dashed" as const, color: "#1677ff", width: 2 },
         symbol: "none",
@@ -102,44 +107,45 @@ export default function OverviewChart({
       {
         name: t("最新在线数"),
         type: "line" as const,
-        yAxisIndex: 0,
+        yAxisIndex: COUNT_AXIS,
         data: data.map((d) => d.online),
         lineStyle: { color: "#52c41a", width: 2 },
-        symbol: "circle",
-        symbolSize: 4,
+        symbol: "none",
         smooth: true,
       },
       {
         name: t("低算力数量"),
         type: "line" as const,
-        yAxisIndex: 0,
+        yAxisIndex: COUNT_AXIS,
         data: data.map((d) => d.lowHashrate),
         lineStyle: { color: "#fa8c16", width: 2 },
-        symbol: "circle",
-        symbolSize: 4,
+        symbol: "none",
         smooth: true,
       },
       {
         name: t("零算力数量"),
         type: "line" as const,
-        yAxisIndex: 0,
+        yAxisIndex: COUNT_AXIS,
         data: data.map((d) => d.zeroHashrate),
         lineStyle: { color: "#ff4d4f", width: 2 },
-        symbol: "circle",
-        symbolSize: 4,
+        symbol: "none",
         smooth: true,
       },
       {
         name: HASHRATE_SERIES_NAME,
         type: "line" as const,
-        yAxisIndex: 1,
+        yAxisIndex: HASHRATE_AXIS,
         data: data.map((d) => d.totalHashrate),
         lineStyle: { color: "#722ed1", width: 2 },
-        symbol: "circle",
-        symbolSize: 4,
+        symbol: "none",
         smooth: true,
       },
     ];
+    const series = allSeries.filter((s) => seriesVisible[s.name]);
+    const valuesForAxis = (index: number) =>
+      series.filter((s) => s.yAxisIndex === index).flatMap((s) => s.data);
+    const hashrateValues = valuesForAxis(HASHRATE_AXIS);
+    const countValues = valuesForAxis(COUNT_AXIS);
 
     return {
       tooltip: {
@@ -175,37 +181,29 @@ export default function OverviewChart({
       yAxis: [
         {
           type: "value",
-          name: countSeriesVisible ? t("台数") : "",
-          show: countSeriesVisible,
+          show: hashrateValues.length > 0,
           position: "left",
-          nameLocation: "middle",
-          nameRotate: 90,
-          nameGap: 50,
-          nameTextStyle: { color: "#8c8c8c", fontSize: 12, align: "center" },
+          scale: true,
+          ...computeAxisBounds(hashrateValues, HASHRATE_AXIS),
           axisLine: { show: false },
-          splitLine: { lineStyle: { color: "#f0f0f0", type: "dashed" } },
-          axisLabel: { color: "#8c8c8c" },
+          splitLine: { show: false },
+          axisLabel: { color: "#8c8c8c", formatter: formatHashrateE },
         },
         {
           type: "value",
-          name: hashrateSeriesVisible ? "E" : "",
-          show: hashrateSeriesVisible,
+          show: countValues.length > 0,
           position: "right",
           scale: true,
-          ...hashrateAxisBounds,
-          nameLocation: "middle",
-          nameRotate: -90,
-          nameGap: 44,
-          nameTextStyle: { color: "#8c8c8c", fontSize: 12, align: "center" },
+          ...computeAxisBounds(countValues, COUNT_AXIS),
           axisLine: { show: false },
-          splitLine: { show: false },
+          splitLine: { lineStyle: { color: "#f0f0f0", type: "dashed" } },
           axisLabel: {
             color: "#8c8c8c",
-            formatter: (value: number) => formatHashrateE(value),
+            formatter: (value: number) => t("{{value}} 台", { value: value.toLocaleString("en-US") }),
           },
         },
       ],
-      series: allSeries.filter((s) => seriesVisible[s.name]),
+      series,
     };
   }, [data, seriesVisible]);
 
