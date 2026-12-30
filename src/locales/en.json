@@ -830,6 +830,7 @@
   "处理进度": "Processing Progress",
   "备注": "Remarks",
   "备用矿池": "Backup Mining Pool",
+  "备用矿池不支持查看子账户详情，请切换到主矿池查看": "Sub-account details are unavailable for backup pools. Switch to Main Mining Pool to view details.",
   "备用矿池算力:": "Backup Mining Pool Hashrate:",
   "添加备用矿池": "Add backup pool",
   "选填，可稍后添加": "Optional, can be added later",

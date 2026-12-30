@@ -831,6 +831,7 @@ function OrganizationAccounts({ poolType }: { poolType: string }) {
             ownerType={displayOwnerType(record)}
             venueId={record.venue_id}
             accountId={record.transfer_master_id ?? record.pool_id}
+            isBackup={!isMainCategory}
             rules={record.transfers}
           />
         ),
@@ -1169,6 +1170,7 @@ function OrganizationAccounts({ poolType }: { poolType: string }) {
       canBindAssetSite,
       canRebuildHistory,
       showBackupAction,
+      isMainCategory,
       showTransfers,
       poolType,
       notices,
@@ -1774,9 +1776,11 @@ function OrganizationAccounts({ poolType }: { poolType: string }) {
                   <span>
                     {currentIncoming.start_time} – {currentIncoming.end_time || t("长期有效")}
                   </span>
-                  <Link to={ROUTE_PATHS.miningDetail(currentRow.venue_id, Number(editableKey))}>
-                    {t("算力变更")}
-                  </Link>
+                  {isMainCategory && (
+                    <Link to={ROUTE_PATHS.miningDetail(currentRow.venue_id, Number(editableKey))}>
+                      {t("算力变更")}
+                    </Link>
+                  )}
                 </div>
               )}
             </FormSection>

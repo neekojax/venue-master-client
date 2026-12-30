@@ -49,6 +49,7 @@ export function AccountName({
   ownerType,
   venueId,
   accountId,
+  isBackup = false,
   rules,
   layout,
   children,
@@ -57,13 +58,20 @@ export function AccountName({
   ownerType: number;
   venueId: number;
   accountId?: number;
+  isBackup?: boolean;
   rules?: TransferRule[];
   layout?: "plain" | "withTransfers";
   children?: ReactNode;
 }) {
   const compact = layout !== undefined;
+  const disabledReason = isBackup ? t("备用矿池不支持查看子账户详情，请切换到主矿池查看") : undefined;
   const relation = rules?.length ? (
-    <TransferFlow venueId={venueId} incoming={ownerType === 3} rules={rules} />
+    <TransferFlow
+      venueId={venueId}
+      incoming={ownerType === 3}
+      rules={rules}
+      disabledReason={disabledReason}
+    />
   ) : (
     children
   );
@@ -85,8 +93,21 @@ export function AccountName({
             : `flex min-w-0 items-center gap-1 ${relation ? "w-[160px] shrink-0" : "max-w-full"}`
         }
       >
-        <Tooltip title={name} placement="topLeft">
-          {venueId > 0 && accountId ? (
+        <Tooltip
+          title={disabledReason ? `${name} · ${disabledReason}` : name}
+          placement="topLeft"
+          trigger={["hover", "focus"]}
+        >
+          {disabledReason ? (
+            <span
+              aria-disabled="true"
+              tabIndex={0}
+              className="min-w-0 flex-1 cursor-not-allowed truncate text-slate-500"
+              onClick={(event) => event.currentTarget.focus()}
+            >
+              {name}
+            </span>
+          ) : venueId > 0 && accountId ? (
             <Link to={ROUTE_PATHS.miningDetail(venueId, accountId)} className={`flex-1 ${accountLinkClass}`}>
               {name}
             </Link>

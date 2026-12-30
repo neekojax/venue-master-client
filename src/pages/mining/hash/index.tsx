@@ -321,6 +321,7 @@ function OrganizationHashRate({ poolType }: { poolType: string }) {
             ownerType={Number(record.owner_type ?? 2)}
             venueId={record.venue_id}
             accountId={record.transfer_master_id ?? record.pool_id}
+            isBackup={poolCategory === "备用矿池"}
             rules={record.transfers}
           />
         ),
@@ -511,7 +512,7 @@ function OrganizationHashRate({ poolType }: { poolType: string }) {
         ),
       },
     ]);
-  }, [poolType, venueNameColumnWidth, showTransfers]);
+  }, [poolType, poolCategory, venueNameColumnWidth, showTransfers]);
 
   // 搜索处理函数
   const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {

@@ -16,6 +16,7 @@ export function TransferDirection({
   ratio,
   compact = false,
   tooltip,
+  disabledReason,
 }: {
   incoming: boolean;
   peer: string;
@@ -24,10 +25,11 @@ export function TransferDirection({
   ratio: number;
   compact?: boolean;
   tooltip: ReactNode;
+  disabledReason?: string;
 }) {
   const colors = incoming ? transferColors : customerColors;
   return (
-    <Tooltip title={tooltip}>
+    <Tooltip title={tooltip} trigger={["hover", "focus"]}>
       <div
         className={`items-center whitespace-nowrap text-xs ${
           compact ? "grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-1" : "flex gap-1.5"
@@ -44,12 +46,18 @@ export function TransferDirection({
           {incoming ? t("来自") : t("转至")}
           {!incoming && <ArrowRightOutlined aria-hidden />}
         </span>
-        {venueId > 0 && peerId ? (
+        {!disabledReason && venueId > 0 && peerId ? (
           <Link to={ROUTE_PATHS.miningDetail(venueId, peerId)} className={accountLinkClass}>
             {peer}
           </Link>
         ) : (
-          <span className="min-w-0 truncate font-medium text-slate-700">{peer}</span>
+          <span
+            tabIndex={disabledReason ? 0 : undefined}
+            aria-disabled={disabledReason ? true : undefined}
+            className="min-w-0 truncate font-medium text-slate-700 aria-disabled:cursor-not-allowed"
+          >
+            {peer}
+          </span>
         )}
         <span className="shrink-0 font-semibold tabular-nums">{ratio}%</span>
       </div>
@@ -61,10 +69,12 @@ export function TransferFlow({
   venueId,
   incoming,
   rules,
+  disabledReason,
 }: {
   venueId: number;
   incoming: boolean;
   rules?: TransferRule[];
+  disabledReason?: string;
 }) {
   if (!rules?.length) return null;
   return (
@@ -73,6 +83,7 @@ export function TransferFlow({
         <TransferDirection
           key={rule.id}
           compact
+          disabledReason={disabledReason}
           incoming={incoming}
           venueId={venueId}
           peer={incoming ? rule.source_name : rule.target_name}
@@ -86,6 +97,7 @@ export function TransferFlow({
               <div className="text-xs">
                 {rule.start_time} – {rule.end_time || t("长期有效")}
               </div>
+              {disabledReason && <div>{disabledReason}</div>}
             </div>
           }
         />
